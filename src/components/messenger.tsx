@@ -15,18 +15,18 @@ export function ChatFrame({
   showThread: boolean;
 }) {
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 gap-2 sm:gap-3">
+    <div className="flex min-h-0 min-w-0 flex-1 gap-1.5 sm:gap-2">
       <aside
         className={`${
           showThread ? "hidden md:flex" : "flex"
-        } card min-h-0 min-w-0 w-full flex-col overflow-hidden md:w-[380px] lg:w-[400px] xl:w-[420px] md:shrink-0`}
+        } card min-h-0 min-w-0 w-full flex-col overflow-hidden md:w-[300px] lg:w-[320px] xl:w-[340px] md:shrink-0`}
       >
         {sidebar}
       </aside>
       <section
         className={`${
           showThread ? "flex" : "hidden md:flex"
-        } card min-h-0 min-w-0 flex-1 flex-col overflow-hidden md:max-w-[560px]`}
+        } card min-h-0 min-w-0 flex-1 flex-col overflow-hidden md:max-w-[520px]`}
       >
         {thread}
       </section>
@@ -72,16 +72,18 @@ export function ConversationItem({
       onClick={onClick}
       className={`conv-item ${selected ? "conv-item-active" : ""}`}
     >
-      <PageAvatar name={name} imageUrl={imageUrl} kind={kind} />
+      <PageAvatar name={name} imageUrl={imageUrl} size="sm" kind={kind} />
       <span className="min-w-0 flex-1">
-        <span className="flex items-center justify-between gap-2">
-          <span className="truncate text-[15px] font-semibold">{name}</span>
-          <span className="shrink-0 text-[11px] text-muted">
+        <span className="flex items-center justify-between gap-1.5">
+          <span className="truncate text-[13px] font-semibold leading-tight">
+            {name}
+          </span>
+          <span className="shrink-0 text-[10px] text-muted">
             {time ? formatChatTime(time) : ""}
           </span>
         </span>
         <span
-          className={`mt-0.5 block truncate text-[13px] ${
+          className={`mt-0.5 block truncate text-[12px] leading-tight ${
             pending || unread ? "font-semibold text-ink" : "text-muted"
           }`}
         >
@@ -144,7 +146,7 @@ export function ThreadHeader({
   }, [name]);
 
   return (
-    <div className="flex min-h-14 min-w-0 shrink-0 items-center gap-2 px-2 py-2.5 sm:min-h-[68px] sm:gap-3 sm:px-4 sm:py-3">
+    <div className="flex min-h-12 min-w-0 shrink-0 items-center gap-2 px-2 py-1.5 sm:min-h-[52px] sm:gap-2 sm:px-3 sm:py-2">
       {onBack ? (
         <BackButton
           label="Back to chats"
@@ -152,11 +154,15 @@ export function ThreadHeader({
           onClick={onBack}
         />
       ) : null}
-      <PageAvatar name={name} imageUrl={imageUrl} size="lg" kind={kind} />
+      <PageAvatar name={name} imageUrl={imageUrl} size="sm" kind={kind} />
       <div className="min-w-0 flex-1">
-        <h2 className="truncate text-[16px] font-semibold">{name}</h2>
+        <h2 className="truncate text-[14px] font-semibold leading-tight">
+          {name}
+        </h2>
         {subtitle ? (
-          <p className="truncate text-xs text-muted">{subtitle}</p>
+          <p className="truncate text-[11px] leading-tight text-muted">
+            {subtitle}
+          </p>
         ) : null}
       </div>
       {onRemoveCustomer ? (

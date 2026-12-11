@@ -89,7 +89,8 @@ function AdminShellFrame({
   children: React.ReactNode;
 }) {
   const onNew = segment === "new";
-  const onInbox = Boolean(segment) && !onNew;
+  const onEmail = segment === "email";
+  const onInbox = Boolean(segment) && !onNew && !onEmail;
   const isAdmin = role === "admin";
 
   return (
@@ -102,21 +103,30 @@ function AdminShellFrame({
               <Brand size="sm" wordmark={false} />
             </Link>
             {isAdmin ? (
-              <Link
-                href="/pages/new"
-                className="btn btn-sm shrink-0"
-                aria-current={onNew ? "page" : undefined}
-              >
-                <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                  <path
-                    d="M8 3.2v9.6M3.2 8h9.6"
-                    stroke="currentColor"
-                    strokeWidth="1.7"
-                    strokeLinecap="round"
-                  />
-                </svg>
-                New page
-              </Link>
+              <>
+                <Link
+                  href="/pages/new"
+                  className="btn btn-sm shrink-0"
+                  aria-current={onNew ? "page" : undefined}
+                >
+                  <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path
+                      d="M8 3.2v9.6M3.2 8h9.6"
+                      stroke="currentColor"
+                      strokeWidth="1.7"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                  New page
+                </Link>
+                <Link
+                  href="/pages/email"
+                  className="btn btn-sm btn-secondary shrink-0"
+                  aria-current={onEmail ? "page" : undefined}
+                >
+                  Email everyone
+                </Link>
+              </>
             ) : null}
           </div>
         }
@@ -128,11 +138,11 @@ function AdminShellFrame({
         ) : null}
       </TopBar>
       <PageTabs pages={pages} selectedId={onInbox ? segment : null} />
-      <div className="flex min-h-0 min-w-0 flex-1 gap-2 px-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:gap-3 sm:pl-[max(0.75rem,env(safe-area-inset-left))] sm:pr-[max(0.75rem,env(safe-area-inset-right))] sm:pb-3">
+      <div className="flex min-h-0 min-w-0 flex-1 gap-1.5 px-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:gap-2 sm:pl-[max(0.5rem,env(safe-area-inset-left))] sm:pr-[max(0.5rem,env(safe-area-inset-right))] sm:pb-2">
         {pages && pages.length > 0 ? (
-          <aside className="card hidden min-h-0 w-full shrink-0 flex-col overflow-hidden lg:flex lg:w-[320px] xl:w-[340px]">
+          <aside className="card chat-side hidden min-h-0 w-full shrink-0 flex-col overflow-hidden lg:flex lg:w-[280px] xl:w-[300px]">
             <nav
-              className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3"
+              className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2"
               aria-label="Pages"
             >
               {pages.map((page) => {
@@ -148,21 +158,22 @@ function AdminShellFrame({
                     <PageAvatar
                       name={page.name}
                       imageUrl={page.imageUrl}
+                      size="sm"
                       kind="page"
                     />
                     <span className="min-w-0 flex-1">
-                      <span className="flex items-center justify-between gap-2">
-                        <span className="truncate text-[15px] font-semibold">
+                      <span className="flex items-center justify-between gap-1.5">
+                        <span className="truncate text-[13px] font-semibold leading-tight">
                           {page.name}
                         </span>
-                        <span className="shrink-0 text-[11px] text-muted">
+                        <span className="shrink-0 text-[10px] text-muted">
                           {page.lastActivityAt
                             ? formatChatTime(page.lastActivityAt)
                             : ""}
                         </span>
                       </span>
                       <span
-                        className={`mt-0.5 block truncate text-[13px] ${
+                        className={`mt-0.5 block truncate text-[12px] leading-tight ${
                           page.unreadCount > 0
                             ? "font-semibold text-ink"
                             : "text-muted"

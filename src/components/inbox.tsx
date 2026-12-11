@@ -2,7 +2,6 @@
 
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { PageAccessPanel } from "@/components/page-access";
 import { BackButton } from "@/components/back-button";
 import { PageAvatar } from "@/components/brand";
 import { Composer, MessageList } from "@/components/chat-ui";
@@ -15,7 +14,7 @@ import {
   JoinPendingNotice,
   ThreadHeader,
 } from "@/components/messenger";
-import { QrCode } from "@/components/qr-code";
+import { InstallPrompt } from "@/components/install-prompt";
 import { useOrigin } from "@/components/use-origin";
 import { useChatThread } from "@/components/use-chat-thread";
 import { api, isForbidden, isNotFound, isUnauthorized } from "@/lib/http";
@@ -39,8 +38,6 @@ function InboxView({ id, requestedChat }: { id: string; requestedChat: string })
     if (requestedChat) setActiveId(requestedChat);
   }
   const [query, setQuery] = useState("");
-  const [shareOpen, setShareOpen] = useState(false);
-  const [accessOpen, setAccessOpen] = useState(false);
   const [error, setError] = useState("");
   const origin = useOrigin();
   const [copied, setCopied] = useState(false);
@@ -395,27 +392,27 @@ function InboxView({ id, requestedChat }: { id: string; requestedChat: string })
       <ChatFrame
         showThread={Boolean(activeId)}
         sidebar={
-          <>
-            <div className="px-3 pt-3 pb-2 sm:px-4 sm:pt-4">
-              <div className="flex items-start gap-2">
+          <div className="chat-side flex h-full min-h-0 flex-col">
+            <div className="px-2.5 pt-2.5 pb-1.5 sm:px-3 sm:pt-3">
+              <div className="flex items-start gap-1.5">
                 <BackButton
                   href="/pages"
                   label="Back to pages"
                   className="mt-0.5 lg:hidden"
                 />
-                <div className="flex min-w-0 flex-1 items-center gap-3">
+                <div className="flex min-w-0 flex-1 items-center gap-2">
                   <PageAvatar
                     name={detail.page.name}
                     imageUrl={detail.page.imageUrl}
-                    size="lg"
+                    size="sm"
                     kind="page"
                   />
                   <div className="min-w-0 flex-1">
                     <div
-                      className="relative flex min-w-0 items-center gap-1.5"
+                      className="relative flex min-w-0 items-center gap-1"
                       ref={settingsRef}
                     >
-                      <h1 className="min-w-0 flex-1 truncate text-xl font-semibold tracking-tight sm:text-[22px]">
+                      <h1 className="min-w-0 flex-1 truncate text-base font-semibold tracking-tight sm:text-lg">
                         {detail.page.name}
                       </h1>
                       {isAdmin ? (
@@ -427,8 +424,6 @@ function InboxView({ id, requestedChat }: { id: string; requestedChat: string })
                           aria-expanded={settingsOpen}
                           onClick={() => {
                             setSettingsOpen((open) => !open);
-                            setShareOpen(false);
-                            setAccessOpen(false);
                             setDeleteOpen(false);
                           }}
                         >
@@ -561,7 +556,7 @@ function InboxView({ id, requestedChat }: { id: string; requestedChat: string })
                   </div>
                 </div>
               </div>
-              <label className="field-chip mt-3">
+              <label className="field-chip mt-2">
                 <svg
                   className="field-chip-icon"
                   viewBox="0 0 16 16"
@@ -590,83 +585,38 @@ function InboxView({ id, requestedChat }: { id: string; requestedChat: string })
                   aria-label="Search chats"
                 />
               </label>
-              <div
-                className={`mt-3 grid gap-2 ${isAdmin ? "grid-cols-2" : ""}`}
-              >
+              <div className="mt-1.5 flex items-center gap-1.5 rounded-xl bg-soft px-2 py-1.5">
+                <p className="min-w-0 flex-1 truncate text-[11px] leading-4 text-muted">
+                  {url || "Preparing link"}
+                </p>
                 <button
                   type="button"
-                  className="btn w-full"
-                  onClick={() => {
-                    setShareOpen((open) => !open);
-                    setAccessOpen(false);
-                    setSettingsOpen(false);
-                    setDeleteOpen(false);
-                  }}
+                  className="btn btn-sm shrink-0 rounded-full px-2.5"
+                  onClick={() => void copyLink(url)}
+                  disabled={!url}
                 >
-                  {shareOpen ? "Hide share" : "Share page"}
+                  {copied ? "Copied" : "Copy"}
                 </button>
-                {isAdmin ? (
-                  <button
-                    type="button"
-                    className="btn btn-secondary w-full"
-                    onClick={() => {
-                      setAccessOpen((open) => !open);
-                      setShareOpen(false);
-                      setSettingsOpen(false);
-                      setDeleteOpen(false);
-                    }}
+                {url ? (
+                  <a
+                    className="btn btn-sm btn-secondary shrink-0 rounded-full px-2.5"
+                    href={url}
+                    target="_blank"
+                    rel="noopener noreferrer"
                   >
-                    {accessOpen ? "Hide access" : "Access"}
-                  </button>
+                    Open
+                  </a>
                 ) : null}
               </div>
-              {shareOpen ? (
-                <div className="mt-3 rounded-2xl bg-soft p-3">
-                  <p className="break-all text-xs leading-5 text-muted">
-                    {url || "Preparing link"}
-                  </p>
-                  <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-                    <button
-                      type="button"
-                      className="btn w-full sm:w-auto"
-                      onClick={() => void copyLink(url)}
-                      disabled={!url}
-                    >
-                      {copied ? "Copied" : "Copy link"}
-                    </button>
-                    {url ? (
-                      <a
-                        className="btn btn-secondary w-full sm:w-auto"
-                        href={url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        Open
-                      </a>
-                    ) : null}
-                  </div>
-                  <div className="mt-3 flex justify-center">
-                    {url ? (
-                      <QrCode
-                        value={url}
-                        label={`QR code for ${detail.page.name}`}
-                      />
-                    ) : null}
-                  </div>
-                </div>
-              ) : null}
-              {isAdmin && accessOpen ? (
-                <PageAccessPanel pageId={detail.page.id} />
-              ) : null}
               {error ? (
-                <div className="mt-3">
+                <div className="mt-2">
                   <Alert>{error}</Alert>
                 </div>
               ) : null}
             </div>
-            <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-2 sm:px-4">
+            <div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2.5 py-1.5 sm:px-3">
               {conversations.length === 0 ? (
-                <p className="px-3 py-6 text-sm leading-6 text-muted">
+                <p className="px-2 py-4 text-xs leading-5 text-muted">
                   {detail.conversations.length === 0
                     ? "No one has joined yet. Share the page to start chatting."
                     : "No chats match that search."}
@@ -700,7 +650,10 @@ function InboxView({ id, requestedChat }: { id: string; requestedChat: string })
                 ))
               )}
             </div>
-          </>
+            <div className="shrink-0 border-t border-[var(--line)] bg-card px-2.5 py-2 sm:px-3 md:hidden">
+              <InstallPrompt />
+            </div>
+          </div>
         }
         thread={
           active && thread && thread.conversation.id === active.id ? (

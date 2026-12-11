@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Poppins } from "next/font/google";
-import { InstallPrompt } from "@/components/install-prompt";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -46,10 +45,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${geistSans.variable} ${brandFont.variable} h-full overflow-x-hidden antialiased`}
     >
-      <body className="min-h-dvh overflow-x-hidden">
-        {children}
-        <InstallPrompt />
-      </body>
+      <body className="min-h-dvh overflow-x-hidden">{children}</body>
     </html>
   );
 }

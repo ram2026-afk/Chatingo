@@ -1,15 +1,15 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 
-const DISMISS_KEY = "chatingo-install-dismissed";
+const DISMISS_KEY = "chatingo-install-v3-dismissed";
 
 type InstallPromptEvent = Event & {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 };
 
-type DeviceHint = "hidden" | "ios" | "safari-only" | "installable";
+type Mode = "ios" | "safari-only" | "desktop";
 
 function isStandalone() {
   return (
@@ -27,51 +27,49 @@ function isIos() {
   );
 }
 
-function isIosSafari() {
-  if (!isIos()) return false;
-  const ua = navigator.userAgent;
-  return (
-    /Safari/i.test(ua) &&
-    !/CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo|YaBrowser/i.test(ua)
-  );
-}
-
-function readDeviceHint(): DeviceHint {
-  if (typeof window === "undefined") return "hidden";
-  if (isStandalone()) return "hidden";
-  try {
-    if (localStorage.getItem(DISMISS_KEY) === "1") return "hidden";
-  } catch {
-    return "hidden";
+function detectMode(): Mode {
+  if (isIos()) {
+    const ua = navigator.userAgent;
+    const safari =
+      /Safari/i.test(ua) &&
+      !/CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo|YaBrowser/i.test(ua);
+    return safari ? "ios" : "safari-only";
   }
-  if (isIosSafari()) return "ios";
-  if (isIos()) return "safari-only";
-  return "installable";
+  return "desktop";
 }
 
-function subscribeNever() {
-  return () => undefined;
+function shouldShow() {
+  try {
+    if (localStorage.getItem(DISMISS_KEY) === "1") return false;
+  } catch {
+    // show if storage is blocked
+  }
+  return !isStandalone();
 }
 
 export function InstallPrompt() {
-  const hint = useSyncExternalStore(
-    subscribeNever,
-    readDeviceHint,
-    () => "hidden" as DeviceHint,
-  );
-  const [dismissed, setDismissed] = useState(false);
+  const [visible, setVisible] = useState(false);
+  const [mode, setMode] = useState<Mode>("desktop");
   const [deferred, setDeferred] = useState<InstallPromptEvent | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (hint !== "installable") return;
+    const timer = window.setTimeout(() => {
+      if (!shouldShow()) return;
+      setMode(detectMode());
+      setVisible(true);
+    }, 0);
+
     function onPrompt(event: Event) {
       event.preventDefault();
       setDeferred(event as InstallPromptEvent);
     }
     window.addEventListener("beforeinstallprompt", onPrompt);
-    return () => window.removeEventListener("beforeinstallprompt", onPrompt);
-  }, [hint]);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("beforeinstallprompt", onPrompt);
+    };
+  }, []);
 
   function dismiss() {
     try {
@@ -79,7 +77,7 @@ export function InstallPrompt() {
     } catch {
       // ignore
     }
-    setDismissed(true);
+    setVisible(false);
   }
 
   async function installAndroid() {
@@ -95,17 +93,14 @@ export function InstallPrompt() {
     }
   }
 
-  if (dismissed || hint === "hidden") return null;
-  if (hint === "installable" && !deferred) return null;
-
-  const mode = hint === "installable" ? "android" : hint;
+  if (!visible) return null;
 
   return (
-    <div className="install-prompt" role="dialog" aria-label="Install Chat-in-go">
+    <div className="install-prompt" role="region" aria-label="Install Chat-in-go">
       <div className="install-prompt-card">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-[15px] font-semibold">
+            <p className="text-[13px] font-semibold leading-tight">
               Add Chat-in-go to your Home Screen
             </p>
             {mode === "ios" ? (
@@ -125,15 +120,15 @@ export function InstallPrompt() {
                 </li>
               </ol>
             ) : mode === "safari-only" ? (
-              <p className="mt-1.5 text-[13px] leading-5 text-muted">
+              <p className="mt-1 text-[11px] leading-4 text-muted">
                 Open this site in <strong>Safari</strong>, then tap Share and
-                choose Add to Home Screen. Other browsers on iPhone cannot
-                install it.
+                choose Add to Home Screen.
               </p>
             ) : (
-              <p className="mt-1.5 text-[13px] leading-5 text-muted">
-                Install Chat-in-go like an app for faster access and device
-                notifications.
+              <p className="mt-1 text-[11px] leading-4 text-muted">
+                On your phone, open this site in Safari or Chrome, then choose{" "}
+                <strong>Add to Home Screen</strong> or{" "}
+                <strong>Install app</strong>.
               </p>
             )}
           </div>
@@ -146,7 +141,7 @@ export function InstallPrompt() {
             <CloseIcon />
           </button>
         </div>
-        {mode === "android" ? (
+        {deferred ? (
           <button
             type="button"
             className="btn mt-3 w-full"
@@ -155,13 +150,6 @@ export function InstallPrompt() {
           >
             {busy ? "Opening" : "Install app"}
           </button>
-        ) : null}
-        {mode === "ios" || mode === "safari-only" ? (
-          <p className="mt-3 text-[11px] leading-4 text-muted">
-            Apple does not allow websites to install themselves. Once it is on
-            your Home Screen, it opens full screen like an app, and you can
-            turn on notifications from the bell.
-          </p>
         ) : null}
       </div>
     </div>
