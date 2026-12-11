@@ -154,7 +154,7 @@ export function BroadcastEmailForm() {
   return (
     <main className="card flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <div className="flex items-center gap-2 border-b border-line px-3 py-3 sm:px-4">
-        <BackButton href="/pages" />
+        <BackButton href="/pages" label="Back to pages" />
         <h1 className="min-w-0 truncate text-lg font-semibold tracking-tight">
           Email all users
         </h1>
