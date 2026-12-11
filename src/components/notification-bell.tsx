@@ -7,7 +7,7 @@ import { api, isForbidden, isUnauthorized } from "@/lib/http";
 import { formatChatTime } from "@/lib/time";
 import type { NotificationFeed, NotificationItem } from "@/lib/types";
 
-const POLL_MS = 10000;
+const POLL_MS = 30000;
 const TITLE_COUNT = /^\(\d+\+?\)\s+/;
 
 type PushState = "unsupported" | "blocked" | "off" | "on";
@@ -97,6 +97,7 @@ export function NotificationBell() {
   useEffect(() => {
     let cancelled = false;
     async function load() {
+      if (document.visibilityState === "hidden") return;
       try {
         const next = await api<NotificationFeed>("/api/notifications");
         if (cancelled) return;

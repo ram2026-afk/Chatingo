@@ -341,7 +341,9 @@ async function resolveJoinStatus(conversation: ConversationRow): Promise<JoinSta
 
 async function isJoinPending(conversation: ConversationRow) {
   if (conversation.status === "pending") return true;
+  if (conversation.status === "accepted") return false;
   if (!conversation.user_id) return false;
+  // Legacy rows without a status column still use the storage marker.
   const { data } = await db()
     .storage.from("avatars")
     .download(pendingPath(conversation.page_id, conversation.user_id));
@@ -639,15 +641,26 @@ async function conversationResult(conversation: ConversationRow) {
 
 async function lastMessages(conversationIds: string[]) {
   if (conversationIds.length === 0) return new Map<string, MessageRow>();
-  const { data, error } = await db()
-    .from("messages")
-    .select("*")
-    .in("conversation_id", conversationIds)
-    .order("created_at", { ascending: true });
-  throwIf(error);
   const last = new Map<string, MessageRow>();
-  for (const message of (data ?? []) as MessageRow[]) {
-    last.set(message.conversation_id, message);
+  const chunkSize = 24;
+  for (let i = 0; i < conversationIds.length; i += chunkSize) {
+    const chunk = conversationIds.slice(i, i + chunkSize);
+    const rows = await Promise.all(
+      chunk.map(async (id) => {
+        const { data, error } = await db()
+          .from("messages")
+          .select("*")
+          .eq("conversation_id", id)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        throwIf(error);
+        return data as MessageRow | null;
+      }),
+    );
+    for (const message of rows) {
+      if (message) last.set(message.conversation_id, message);
+    }
   }
   return last;
 }
@@ -1571,21 +1584,39 @@ async function markVisitorRead(conversation: ConversationRow) {
   await markConversationNotificationsRead(conversation.id, ["page_message"]);
 }
 
-export async function getThreadForAdmin(conversationId: string, actor: PageActor) {
+export async function getThreadForAdmin(
+  conversationId: string,
+  actor: PageActor,
+  options?: { markRead?: boolean },
+) {
   await connection();
   const conversation = await requireConversation(conversationId);
   await assertCanManagePage(actor, conversation.page_id);
-  if (!(await isJoinPending(conversation))) await markPageRead(conversation);
+  if (
+    options?.markRead &&
+    !(await isJoinPending(conversation))
+  ) {
+    await markPageRead(conversation);
+  }
   return toThread(conversation);
 }
 
-export async function getThreadForUser(conversationId: string, userId: string) {
+export async function getThreadForUser(
+  conversationId: string,
+  userId: string,
+  options?: { markRead?: boolean },
+) {
   await connection();
   const conversation = await requireConversation(conversationId);
   if (conversation.user_id !== userId) {
     throw new HttpError(403, "This conversation is not yours.");
   }
-  if (!(await isJoinPending(conversation))) await markVisitorRead(conversation);
+  if (
+    options?.markRead &&
+    !(await isJoinPending(conversation))
+  ) {
+    await markVisitorRead(conversation);
+  }
   return toThread(conversation);
 }
 

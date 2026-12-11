@@ -63,18 +63,35 @@ export function UserInbox() {
 
   useEffect(() => {
     let cancelled = false;
-    async function load() {
+    let sessionReady = false;
+
+    async function load(includeSession: boolean) {
+      if (document.visibilityState === "hidden") return;
       try {
-        const [data, session] = await Promise.all([
-          api<{ chats: UserChatSummary[]; referralCode?: string | null }>(
-            "/api/me/chats",
-          ),
-          api<SessionInfo>("/api/auth/session"),
-        ]);
+        const chatsRequest = api<{
+          chats: UserChatSummary[];
+          referralCode?: string | null;
+        }>("/api/me/chats");
+        let session: SessionInfo | null = null;
+        let data: {
+          chats: UserChatSummary[];
+          referralCode?: string | null;
+        };
+        if (includeSession || !sessionReady) {
+          const [chats, nextSession] = await Promise.all([
+            chatsRequest,
+            api<SessionInfo>("/api/auth/session"),
+          ]);
+          data = chats;
+          session = nextSession;
+          sessionReady = true;
+        } else {
+          data = await chatsRequest;
+        }
         if (cancelled) return;
         setChats(data.chats);
         setReferralCode(data.referralCode ?? "");
-        setCanManagePages(session.canManagePages);
+        if (session) setCanManagePages(session.canManagePages);
         setSelectedId((current) => {
           const fromUrl = requestedChatRef.current;
           if (
@@ -111,11 +128,16 @@ export function UserInbox() {
         setChats([]);
       }
     }
-    void load();
-    const timer = window.setInterval(() => void load(), 2500);
+    void load(true);
+    const timer = window.setInterval(() => void load(false), 8000);
+    function onVisible() {
+      if (document.visibilityState === "visible") void load(false);
+    }
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [router]);
 

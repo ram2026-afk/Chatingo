@@ -14,7 +14,7 @@ export function mergeLiveThread(current: Thread | null, next: Thread): Thread {
   };
 }
 
-const POLL_MS = 1000;
+const POLL_MS = 3000;
 
 export function useLiveThread({
   conversationId,
@@ -37,11 +37,14 @@ export function useLiveThread({
     if (!conversationId) return;
     let cancelled = false;
 
-    async function load() {
+    async function load(markRead: boolean) {
       if (document.visibilityState === "hidden") return;
       try {
+        const query = markRead
+          ? `?markRead=1&t=${Date.now()}`
+          : `?t=${Date.now()}`;
         const next = await api<Thread>(
-          `/api/conversations/${conversationId}?t=${Date.now()}`,
+          `/api/conversations/${conversationId}${query}`,
         );
         if (!cancelled) onThreadRef.current(next);
       } catch (error) {
@@ -49,10 +52,10 @@ export function useLiveThread({
       }
     }
 
-    void load();
-    const timer = window.setInterval(() => void load(), POLL_MS);
+    void load(true);
+    const timer = window.setInterval(() => void load(false), POLL_MS);
     function onVisible() {
-      if (document.visibilityState === "visible") void load();
+      if (document.visibilityState === "visible") void load(true);
     }
     document.addEventListener("visibilitychange", onVisible);
     return () => {

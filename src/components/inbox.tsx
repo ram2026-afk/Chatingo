@@ -16,11 +16,16 @@ import {
   ThreadHeader,
 } from "@/components/messenger";
 import { InstallPrompt } from "@/components/install-prompt";
-import { QrCode } from "@/components/qr-code";
 import { useOrigin } from "@/components/use-origin";
 import { useChatThread } from "@/components/use-chat-thread";
 import { api, isForbidden, isNotFound, isUnauthorized } from "@/lib/http";
 import type { PageDetail, SessionInfo, Thread } from "@/lib/types";
+import dynamic from "next/dynamic";
+
+const QrCode = dynamic(
+  () => import("@/components/qr-code").then((mod) => mod.QrCode),
+  { ssr: false },
+);
 
 export function Inbox() {
   const params = useParams<{ id: string }>();
@@ -97,6 +102,7 @@ function InboxView({ id, requestedChat }: { id: string; requestedChat: string })
     let cancelled = false;
 
     async function load() {
+      if (document.visibilityState === "hidden") return;
       try {
         const next = await api<PageDetail>(`/api/pages/${id}`);
         if (cancelled) return;
@@ -135,10 +141,15 @@ function InboxView({ id, requestedChat }: { id: string; requestedChat: string })
     }
 
     void load();
-    const timer = window.setInterval(() => void load(), 2500);
+    const timer = window.setInterval(() => void load(), 8000);
+    function onVisible() {
+      if (document.visibilityState === "visible") void load();
+    }
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [id, router]);
 

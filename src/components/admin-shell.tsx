@@ -47,16 +47,26 @@ function useShellPages(): ShellPages {
 
   useEffect(() => {
     let cancelled = false;
-    async function load() {
+    let roleReady = false;
+
+    async function load(includeSession: boolean) {
+      if (document.visibilityState === "hidden") return;
       try {
-        const [data, session] = await Promise.all([
-          api<{ pages: PageSummary[] }>("/api/pages"),
-          api<SessionInfo>("/api/auth/session"),
-        ]);
-        if (!cancelled) {
-          setPages(data.pages);
-          setRole(session.role);
+        const pagesRequest = api<{ pages: PageSummary[] }>("/api/pages");
+        if (includeSession || !roleReady) {
+          const [data, session] = await Promise.all([
+            pagesRequest,
+            api<SessionInfo>("/api/auth/session"),
+          ]);
+          if (!cancelled) {
+            setPages(data.pages);
+            setRole(session.role);
+            roleReady = true;
+          }
+          return;
         }
+        const data = await pagesRequest;
+        if (!cancelled) setPages(data.pages);
       } catch (caught) {
         if (cancelled) return;
         if (isUnauthorized(caught)) {
@@ -68,11 +78,17 @@ function useShellPages(): ShellPages {
         }
       }
     }
-    void load();
-    const timer = window.setInterval(() => void load(), 2500);
+
+    void load(true);
+    const timer = window.setInterval(() => void load(false), 8000);
+    function onVisible() {
+      if (document.visibilityState === "visible") void load(false);
+    }
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [router]);
 
