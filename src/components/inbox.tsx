@@ -16,6 +16,7 @@ import {
   ThreadHeader,
 } from "@/components/messenger";
 import { InstallPrompt } from "@/components/install-prompt";
+import { PageCustomerEmail } from "@/components/page-customer-email";
 import { useOrigin } from "@/components/use-origin";
 import { useChatThread } from "@/components/use-chat-thread";
 import { api, isForbidden, isNotFound, isUnauthorized } from "@/lib/http";
@@ -46,6 +47,7 @@ function InboxView({ id, requestedChat }: { id: string; requestedChat: string })
   }
   const [query, setQuery] = useState("");
   const [shareOpen, setShareOpen] = useState(false);
+  const [emailOpen, setEmailOpen] = useState(false);
   const [accessOpen, setAccessOpen] = useState(false);
   const [error, setError] = useState("");
   const origin = useOrigin();
@@ -440,6 +442,7 @@ function InboxView({ id, requestedChat }: { id: string; requestedChat: string })
                           onClick={() => {
                             setSettingsOpen((open) => !open);
                             setShareOpen(false);
+                            setEmailOpen(false);
                             setAccessOpen(false);
                             setDeleteOpen(false);
                           }}
@@ -602,14 +605,13 @@ function InboxView({ id, requestedChat }: { id: string; requestedChat: string })
                   aria-label="Search chats"
                 />
               </label>
-              <div
-                className={`mt-2 grid gap-1.5 ${isAdmin ? "grid-cols-2" : ""}`}
-              >
+              <div className="mt-2 grid grid-cols-2 gap-1.5">
                 <button
                   type="button"
                   className="btn w-full"
                   onClick={() => {
                     setShareOpen((open) => !open);
+                    setEmailOpen(false);
                     setAccessOpen(false);
                     setSettingsOpen(false);
                     setDeleteOpen(false);
@@ -617,21 +619,35 @@ function InboxView({ id, requestedChat }: { id: string; requestedChat: string })
                 >
                   {shareOpen ? "Hide share" : "Share page"}
                 </button>
-                {isAdmin ? (
-                  <button
-                    type="button"
-                    className="btn btn-secondary w-full"
-                    onClick={() => {
-                      setAccessOpen((open) => !open);
-                      setShareOpen(false);
-                      setSettingsOpen(false);
-                      setDeleteOpen(false);
-                    }}
-                  >
-                    {accessOpen ? "Hide access" : "Access"}
-                  </button>
-                ) : null}
+                <button
+                  type="button"
+                  className="btn btn-secondary w-full"
+                  onClick={() => {
+                    setEmailOpen((open) => !open);
+                    setShareOpen(false);
+                    setAccessOpen(false);
+                    setSettingsOpen(false);
+                    setDeleteOpen(false);
+                  }}
+                >
+                  {emailOpen ? "Hide email" : "Email customers"}
+                </button>
               </div>
+              {isAdmin ? (
+                <button
+                  type="button"
+                  className="btn btn-secondary mt-1.5 w-full"
+                  onClick={() => {
+                    setAccessOpen((open) => !open);
+                    setShareOpen(false);
+                    setEmailOpen(false);
+                    setSettingsOpen(false);
+                    setDeleteOpen(false);
+                  }}
+                >
+                  {accessOpen ? "Hide access" : "Access"}
+                </button>
+              ) : null}
               {shareOpen ? (
                 <div className="mt-2 rounded-xl bg-soft px-2.5 py-2">
                   <p className="break-all text-xs leading-5 text-muted">
@@ -666,6 +682,12 @@ function InboxView({ id, requestedChat }: { id: string; requestedChat: string })
                     ) : null}
                   </div>
                 </div>
+              ) : null}
+              {emailOpen ? (
+                <PageCustomerEmail
+                  pageId={detail.page.id}
+                  pageName={detail.page.name}
+                />
               ) : null}
               {isAdmin && accessOpen ? (
                 <PageAccessPanel pageId={detail.page.id} />

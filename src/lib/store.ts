@@ -542,6 +542,12 @@ async function assertCanManagePage(actor: PageActor, pageId: string) {
   throw new HttpError(403, "You do not have access to this page.");
 }
 
+export async function assertPageManageAccess(actor: PageActor, pageId: string) {
+  await connection();
+  await requirePage(pageId);
+  await assertCanManagePage(actor, pageId);
+}
+
 function profileName(
   metadata: Record<string, unknown> | undefined,
   email: string,

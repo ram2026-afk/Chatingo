@@ -105,8 +105,7 @@ function AdminShellFrame({
   children: React.ReactNode;
 }) {
   const onNew = segment === "new";
-  const onEmail = segment === "email";
-  const onInbox = Boolean(segment) && !onNew && !onEmail;
+  const onInbox = Boolean(segment) && !onNew;
   const isAdmin = role === "admin";
 
   return (
@@ -119,30 +118,21 @@ function AdminShellFrame({
               <Brand size="sm" wordmark={false} />
             </Link>
             {isAdmin ? (
-              <>
-                <Link
-                  href="/pages/new"
-                  className="btn btn-sm shrink-0"
-                  aria-current={onNew ? "page" : undefined}
-                >
-                  <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                    <path
-                      d="M8 3.2v9.6M3.2 8h9.6"
-                      stroke="currentColor"
-                      strokeWidth="1.7"
-                      strokeLinecap="round"
-                    />
-                  </svg>
-                  New page
-                </Link>
-                <Link
-                  href="/pages/email"
-                  className="btn btn-sm btn-secondary shrink-0"
-                  aria-current={onEmail ? "page" : undefined}
-                >
-                  Email everyone
-                </Link>
-              </>
+              <Link
+                href="/pages/new"
+                className="btn btn-sm shrink-0"
+                aria-current={onNew ? "page" : undefined}
+              >
+                <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path
+                    d="M8 3.2v9.6M3.2 8h9.6"
+                    stroke="currentColor"
+                    strokeWidth="1.7"
+                    strokeLinecap="round"
+                  />
+                </svg>
+                New page
+              </Link>
             ) : null}
           </div>
         }

@@ -61,12 +61,12 @@ function cleanBody(value: unknown) {
   return body;
 }
 
-function broadcastHtml(subject: string, body: string) {
+function pageEmailHtml(pageName: string, subject: string, body: string) {
   return `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#111111">
-<p style="margin:0 0 8px;font-size:13px;color:#5a5a5a">Chat-in-go</p>
+<p style="margin:0 0 8px;font-size:13px;color:#5a5a5a">${escapeHtml(pageName)} · Chat-in-go</p>
 <h1 style="margin:0 0 16px;font-size:20px;line-height:1.35">${escapeHtml(subject)}</h1>
 <p style="margin:0;font-size:15px;line-height:1.55;white-space:pre-wrap">${escapeHtml(body)}</p>
-<p style="margin:28px 0 0;font-size:12px;color:#5a5a5a">Sent by Chat-in-go admin.</p>
+<p style="margin:28px 0 0;font-size:12px;color:#5a5a5a">Sent by ${escapeHtml(pageName)} on Chat-in-go.</p>
 </div>`;
 }
 
@@ -120,43 +120,74 @@ export async function readBroadcastAttachment(
   };
 }
 
-export async function countBroadcastRecipients() {
-  await connection();
-  const { count, error } = await supabaseAdmin()
-    .from("profiles")
-    .select("*", { count: "exact", head: true });
+async function requirePage(pageId: string) {
+  const { data, error } = await supabaseAdmin()
+    .from("pages")
+    .select("id, name")
+    .eq("id", pageId)
+    .maybeSingle();
   if (error) {
     console.error(error);
-    throw new HttpError(500, "Could not load users.");
+    throw new HttpError(500, "Could not load this page.");
   }
-  return {
-    recipientCount: count ?? 0,
-    emailConfigured: Boolean(emailConfig()),
-  };
+  if (!data) throw new HttpError(404, "Page not found.");
+  return data as { id: string; name: string };
 }
 
-async function listRecipientEmails() {
-  const { data, error } = await supabaseAdmin()
-    .from("profiles")
-    .select("email")
-    .order("created_at", { ascending: true });
+async function listPageCustomerEmails(pageId: string) {
+  const { data: conversations, error } = await supabaseAdmin()
+    .from("conversations")
+    .select("user_id")
+    .eq("page_id", pageId)
+    .not("user_id", "is", null);
   if (error) {
     console.error(error);
-    throw new HttpError(500, "Could not load users.");
+    throw new HttpError(500, "Could not load customers.");
   }
-  const emails = [
+  const userIds = [
     ...new Set(
-      (data ?? [])
-        .map((row) => (row.email as string | null)?.trim().toLowerCase() ?? "")
-        .filter((email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)),
+      (conversations ?? [])
+        .map((row) => (row.user_id as string | null)?.trim() ?? "")
+        .filter(Boolean),
     ),
   ];
-  return emails;
+  if (userIds.length === 0) return [];
+
+  const emails: string[] = [];
+  const chunkSize = 100;
+  for (let index = 0; index < userIds.length; index += chunkSize) {
+    const chunk = userIds.slice(index, index + chunkSize);
+    const { data: profiles, error: profileError } = await supabaseAdmin()
+      .from("profiles")
+      .select("email")
+      .in("id", chunk);
+    if (profileError) {
+      console.error(profileError);
+      throw new HttpError(500, "Could not load customers.");
+    }
+    for (const row of profiles ?? []) {
+      const email = (row.email as string | null)?.trim().toLowerCase() ?? "";
+      if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) emails.push(email);
+    }
+  }
+
+  return [...new Set(emails)];
+}
+
+export async function countPageCustomerEmails(pageId: string) {
+  await connection();
+  await requirePage(pageId);
+  const emails = await listPageCustomerEmails(pageId);
+  return {
+    recipientCount: emails.length,
+    emailConfigured: Boolean(emailConfig()),
+  };
 }
 
 async function sendOne(
   config: { apiKey: string; from: string },
   to: string,
+  pageName: string,
   subject: string,
   body: string,
   attachment: BroadcastAttachment | null,
@@ -165,8 +196,8 @@ async function sendOne(
     from: config.from,
     to: [to],
     subject,
-    text: body,
-    html: broadcastHtml(subject, body),
+    text: `${body}\n\n— ${pageName} on Chat-in-go`,
+    html: pageEmailHtml(pageName, subject, body),
   };
   if (attachment) {
     payload.attachments = [
@@ -187,7 +218,7 @@ async function sendOne(
   });
   if (!response.ok) {
     console.error(
-      "Broadcast email failed.",
+      "Page customer email failed.",
       to,
       response.status,
       await response.text(),
@@ -197,7 +228,8 @@ async function sendOne(
   return true;
 }
 
-export async function sendBroadcastEmail(input: {
+export async function sendPageCustomerEmail(input: {
+  pageId: string;
   subject: unknown;
   body: unknown;
   attachment: BroadcastAttachment | null;
@@ -210,11 +242,12 @@ export async function sendBroadcastEmail(input: {
       "Email is not configured. Add RESEND_API_KEY and EMAIL_FROM.",
     );
   }
+  const page = await requirePage(input.pageId);
   const subject = cleanSubject(input.subject);
   const body = cleanBody(input.body);
-  const recipients = await listRecipientEmails();
+  const recipients = await listPageCustomerEmails(page.id);
   if (recipients.length === 0) {
-    throw new HttpError(400, "There are no users to email yet.");
+    throw new HttpError(400, "This page has no customers with email yet.");
   }
 
   let sent = 0;
@@ -223,7 +256,7 @@ export async function sendBroadcastEmail(input: {
     const slice = recipients.slice(index, index + BATCH_CONCURRENCY);
     const results = await Promise.all(
       slice.map((email) =>
-        sendOne(config, email, subject, body, input.attachment),
+        sendOne(config, email, page.name, subject, body, input.attachment),
       ),
     );
     for (const ok of results) {
