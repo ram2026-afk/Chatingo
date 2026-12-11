@@ -29,7 +29,7 @@ export function Brand({
         width={markWidth}
         height={markHeight}
         className="brand-mark"
-        priority={size === "md"}
+        loading="eager"
         style={{ flexShrink: 0, height: markHeight, width: "auto" }}
       />
       {wordmark ? (

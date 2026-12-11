@@ -70,7 +70,7 @@ export function AdminLoginForm() {
           alt="Chat-in-go"
           width={logo.width}
           height={logo.height}
-          priority
+          loading="eager"
           sizes="(min-width: 1024px) 40vw, 60vw"
           className="h-auto w-[min(100%,220px)] sm:w-[min(100%,280px)] lg:w-full lg:max-w-md"
         />

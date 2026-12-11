@@ -2,6 +2,7 @@
 
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { PageAccessPanel } from "@/components/page-access";
 import { BackButton } from "@/components/back-button";
 import { PageAvatar } from "@/components/brand";
 import { Composer, MessageList } from "@/components/chat-ui";
@@ -15,6 +16,7 @@ import {
   ThreadHeader,
 } from "@/components/messenger";
 import { InstallPrompt } from "@/components/install-prompt";
+import { QrCode } from "@/components/qr-code";
 import { useOrigin } from "@/components/use-origin";
 import { useChatThread } from "@/components/use-chat-thread";
 import { api, isForbidden, isNotFound, isUnauthorized } from "@/lib/http";
@@ -38,6 +40,8 @@ function InboxView({ id, requestedChat }: { id: string; requestedChat: string })
     if (requestedChat) setActiveId(requestedChat);
   }
   const [query, setQuery] = useState("");
+  const [shareOpen, setShareOpen] = useState(false);
+  const [accessOpen, setAccessOpen] = useState(false);
   const [error, setError] = useState("");
   const origin = useOrigin();
   const [copied, setCopied] = useState(false);
@@ -424,6 +428,8 @@ function InboxView({ id, requestedChat }: { id: string; requestedChat: string })
                           aria-expanded={settingsOpen}
                           onClick={() => {
                             setSettingsOpen((open) => !open);
+                            setShareOpen(false);
+                            setAccessOpen(false);
                             setDeleteOpen(false);
                           }}
                         >
@@ -585,29 +591,74 @@ function InboxView({ id, requestedChat }: { id: string; requestedChat: string })
                   aria-label="Search chats"
                 />
               </label>
-              <div className="mt-1.5 flex items-center gap-1.5 rounded-xl bg-soft px-2 py-1.5">
-                <p className="min-w-0 flex-1 truncate text-[11px] leading-4 text-muted">
-                  {url || "Preparing link"}
-                </p>
+              <div
+                className={`mt-2 grid gap-1.5 ${isAdmin ? "grid-cols-2" : ""}`}
+              >
                 <button
                   type="button"
-                  className="btn btn-sm shrink-0 rounded-full px-2.5"
-                  onClick={() => void copyLink(url)}
-                  disabled={!url}
+                  className="btn w-full"
+                  onClick={() => {
+                    setShareOpen((open) => !open);
+                    setAccessOpen(false);
+                    setSettingsOpen(false);
+                    setDeleteOpen(false);
+                  }}
                 >
-                  {copied ? "Copied" : "Copy"}
+                  {shareOpen ? "Hide share" : "Share page"}
                 </button>
-                {url ? (
-                  <a
-                    className="btn btn-sm btn-secondary shrink-0 rounded-full px-2.5"
-                    href={url}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                {isAdmin ? (
+                  <button
+                    type="button"
+                    className="btn btn-secondary w-full"
+                    onClick={() => {
+                      setAccessOpen((open) => !open);
+                      setShareOpen(false);
+                      setSettingsOpen(false);
+                      setDeleteOpen(false);
+                    }}
                   >
-                    Open
-                  </a>
+                    {accessOpen ? "Hide access" : "Access"}
+                  </button>
                 ) : null}
               </div>
+              {shareOpen ? (
+                <div className="mt-2 rounded-xl bg-soft px-2.5 py-2">
+                  <p className="break-all text-xs leading-5 text-muted">
+                    {url || "Preparing link"}
+                  </p>
+                  <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+                    <button
+                      type="button"
+                      className="btn w-full sm:w-auto"
+                      onClick={() => void copyLink(url)}
+                      disabled={!url}
+                    >
+                      {copied ? "Copied" : "Copy link"}
+                    </button>
+                    {url ? (
+                      <a
+                        className="btn btn-secondary w-full sm:w-auto"
+                        href={url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        Open
+                      </a>
+                    ) : null}
+                  </div>
+                  <div className="mt-3 flex justify-center">
+                    {url ? (
+                      <QrCode
+                        value={url}
+                        label={`QR code for ${detail.page.name}`}
+                      />
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
+              {isAdmin && accessOpen ? (
+                <PageAccessPanel pageId={detail.page.id} />
+              ) : null}
               {error ? (
                 <div className="mt-2">
                   <Alert>{error}</Alert>

@@ -17,7 +17,7 @@ export default function HomePage() {
         alt="Chat-in-go"
         width={logo.width}
         height={logo.height}
-        priority
+        loading="eager"
         sizes="100vw"
         className="h-auto w-full max-w-3xl"
       />
