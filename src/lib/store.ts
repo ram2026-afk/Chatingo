@@ -11,6 +11,12 @@ import {
   type MessageFields,
 } from "@/lib/chat-media";
 import {
+  ADMIN_RECIPIENT,
+  markConversationNotificationsRead,
+  notifyAfterResponse,
+  pruneNotifications,
+} from "@/lib/notify";
+import {
   cleanReferralCode,
   referralCodeFromUserId,
   userIdFromReferralCode,
@@ -150,6 +156,7 @@ export async function purgeDueMessages(now = new Date()) {
   await removeChatImages((data ?? []) as MessageRow[]);
   const { error } = await db().from("messages").delete().lt("created_at", cutoff);
   throwIf(error);
+  await pruneNotifications(cutoff);
   purgedForDay = key;
 }
 
@@ -509,6 +516,20 @@ async function userHasPage(userId: string | null, pageId: string) {
     .maybeSingle();
   throwIf(error);
   return Boolean(data);
+}
+
+async function pageRecipients(pageId: string) {
+  const { data, error } = await db()
+    .from("page_access")
+    .select("user_id")
+    .eq("page_id", pageId);
+  throwIf(error);
+  return [ADMIN_RECIPIENT, ...(data ?? []).map((row) => row.user_id as string)];
+}
+
+function notificationPreview(message: ChatMessage) {
+  if (message.body) return message.body;
+  return message.imageUrl ? "Image sent" : "New message";
 }
 
 async function assertCanManagePage(actor: PageActor, pageId: string) {
@@ -1395,6 +1416,14 @@ export async function joinPageAsUser(
   if (referredBy) {
     await saveConversationReferral(created.id, referredBy);
   }
+  notifyAfterResponse(async () => ({
+    kind: "join_request",
+    recipients: await pageRecipients(page.id),
+    conversationId: created.id,
+    title: `${profile.name} wants to join ${page.name}`,
+    body: "Accept the request to start chatting.",
+    url: `/pages/${page.id}?chat=${created.id}`,
+  }));
   return conversationResult(created);
 }
 
@@ -1520,6 +1549,7 @@ async function markPageRead(conversation: ConversationRow) {
     .update({ admin_read_at: readAt })
     .eq("id", conversation.id);
   conversation.admin_read_at = readAt;
+  await markConversationNotificationsRead(conversation.id, ["visitor_message"]);
 }
 
 async function markVisitorRead(conversation: ConversationRow) {
@@ -1538,6 +1568,7 @@ async function markVisitorRead(conversation: ConversationRow) {
     .update({ user_read_at: readAt })
     .eq("id", conversation.id);
   conversation.user_read_at = readAt;
+  await markConversationNotificationsRead(conversation.id, ["page_message"]);
 }
 
 export async function getThreadForAdmin(conversationId: string, actor: PageActor) {
@@ -1562,6 +1593,7 @@ export async function acceptCustomer(conversationId: string, actor: PageActor) {
   await connection();
   const conversation = await requireConversation(conversationId);
   await assertCanManagePage(actor, conversation.page_id);
+  const wasPending = await isJoinPending(conversation);
   const now = new Date().toISOString();
   const { error } = await db()
     .from("conversations")
@@ -1572,6 +1604,21 @@ export async function acceptCustomer(conversationId: string, actor: PageActor) {
   conversation.updated_at = now;
   if (conversation.user_id) {
     await clearJoinPending(conversation.page_id, conversation.user_id);
+  }
+  await markConversationNotificationsRead(conversation.id, ["join_request"]);
+  const visitorId = conversation.user_id;
+  if (wasPending && visitorId) {
+    notifyAfterResponse(async () => {
+      const page = await requirePage(conversation.page_id);
+      return {
+        kind: "join_accepted",
+        recipients: [visitorId],
+        conversationId: conversation.id,
+        title: `${page.name} accepted your request`,
+        body: "You can start chatting now.",
+        url: `/inbox?chat=${conversation.id}`,
+      };
+    });
   }
   return toThread(conversation);
 }
@@ -1701,13 +1748,25 @@ export async function addUserMessage(
   if (await isJoinPending(conversation)) {
     throw new HttpError(403, PENDING_JOIN_MESSAGE);
   }
-  return appendMessage(
+  const message = await appendMessage(
     conversation,
     "visitor",
     body,
     image,
     readReplyToId(replyToId),
   );
+  notifyAfterResponse(async () => {
+    const page = await requirePage(conversation.page_id);
+    return {
+      kind: "visitor_message",
+      recipients: await pageRecipients(page.id),
+      conversationId: conversation.id,
+      title: `${conversation.visitor_name} · ${page.name}`,
+      body: notificationPreview(message),
+      url: `/pages/${page.id}?chat=${conversation.id}`,
+    };
+  });
+  return message;
 }
 
 export async function addPageMessage(
@@ -1724,13 +1783,28 @@ export async function addPageMessage(
   if (await isJoinPending(conversation)) {
     throw new HttpError(403, "Accept this request before chatting.");
   }
-  return appendMessage(
+  const message = await appendMessage(
     conversation,
     "page",
     body,
     image,
     readReplyToId(replyToId),
   );
+  const visitorId = conversation.user_id;
+  if (visitorId) {
+    notifyAfterResponse(async () => {
+      const page = await requirePage(conversation.page_id);
+      return {
+        kind: "page_message",
+        recipients: [visitorId],
+        conversationId: conversation.id,
+        title: page.name,
+        body: notificationPreview(message),
+        url: `/inbox?chat=${conversation.id}`,
+      };
+    });
+  }
+  return message;
 }
 
 async function requireMessage(conversationId: string, messageId: string) {

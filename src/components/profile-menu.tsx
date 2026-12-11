@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DefaultAvatarIcon } from "@/components/brand";
 import { Alert } from "@/components/loading";
+import { forgetThisDevice } from "@/components/notification-bell";
 import { compressImage } from "@/lib/compress-image";
 import { api } from "@/lib/http";
 import type { SessionInfo } from "@/lib/types";
@@ -48,6 +49,7 @@ export function ProfileMenu() {
   }, [open]);
 
   async function signOut() {
+    await forgetThisDevice().catch(() => undefined);
     await api("/api/auth/logout", { method: "POST" });
     router.replace("/");
     router.refresh();

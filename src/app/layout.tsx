@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Poppins } from "next/font/google";
+import { InstallPrompt } from "@/components/install-prompt";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -21,6 +22,14 @@ export const metadata: Metadata = {
   },
   description:
     "Create a business page. People join with a link or QR code and can message you right away.",
+  appleWebApp: {
+    capable: true,
+    title: "Chat-in-go",
+    statusBarStyle: "default",
+  },
+  formatDetection: {
+    telephone: false,
+  },
 };
 
 export const viewport: Viewport = {
@@ -37,7 +46,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${geistSans.variable} ${brandFont.variable} h-full overflow-x-hidden antialiased`}
     >
-      <body className="min-h-dvh overflow-x-hidden">{children}</body>
+      <body className="min-h-dvh overflow-x-hidden">
+        {children}
+        <InstallPrompt />
+      </body>
     </html>
   );
 }

@@ -1216,3 +1216,199 @@ a {
 .msg-sheet-item-danger:hover {
   color: var(--danger);
 }
+
+.bell-btn {
+  position: relative;
+  display: inline-flex;
+  height: 40px;
+  width: 40px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+}
+
+.bell-btn:hover {
+  background: var(--soft);
+}
+
+.bell-btn svg {
+  width: 20px;
+  height: 20px;
+}
+
+.bell-count {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  display: inline-flex;
+  min-width: 18px;
+  height: 18px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--notice);
+  box-shadow: 0 0 0 2px var(--canvas);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.notify-panel {
+  width: min(340px, calc(100vw - 1.5rem));
+}
+
+@media (max-width: 640px) {
+  .notify-panel {
+    position: fixed;
+    top: calc(3.5rem + env(safe-area-inset-top));
+    right: max(0.75rem, env(safe-area-inset-right));
+    left: max(0.75rem, env(safe-area-inset-left));
+    width: auto;
+  }
+}
+
+.notify-list {
+  max-height: min(360px, 55vh);
+  margin: 8px -4px 0;
+  overflow-y: auto;
+}
+
+.notify-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.notify-item:hover {
+  background: var(--soft);
+}
+
+.notify-item-unread {
+  background: #e4eee9;
+}
+
+.notify-item-unread:hover {
+  background: #d8e7df;
+}
+
+.notify-dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--notice);
+}
+
+.notify-settings {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.notify-settings:empty {
+  display: none;
+}
+
+.notify-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.notify-toggle input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--pine);
+}
+
+.install-prompt {
+  position: fixed;
+  right: max(0.75rem, env(safe-area-inset-right));
+  bottom: max(0.75rem, env(safe-area-inset-bottom));
+  left: max(0.75rem, env(safe-area-inset-left));
+  z-index: 40;
+  pointer-events: none;
+}
+
+.install-prompt-card {
+  pointer-events: auto;
+  width: min(420px, 100%);
+  margin-left: auto;
+  margin-right: auto;
+  padding: 14px 14px 12px;
+  border-radius: 18px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+
+.install-steps {
+  margin: 10px 0 0;
+  padding-left: 1.15rem;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.install-steps li + li {
+  margin-top: 4px;
+}
+
+.install-steps strong {
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.install-share {
+  display: inline-flex;
+  width: 18px;
+  height: 18px;
+  vertical-align: -3px;
+  align-items: center;
+  justify-content: center;
+  color: var(--pine);
+}
+
+.install-share svg {
+  width: 16px;
+  height: 16px;
+}
+
+.install-close {
+  display: inline-flex;
+  height: 32px;
+  width: 32px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.install-close svg {
+  width: 14px;
+  height: 14px;
+}

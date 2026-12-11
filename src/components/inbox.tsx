@@ -1,6 +1,6 @@
 "use client";
 
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PageAccessPanel } from "@/components/page-access";
 import { BackButton } from "@/components/back-button";
@@ -23,15 +23,21 @@ import type { PageDetail, SessionInfo, Thread } from "@/lib/types";
 
 export function Inbox() {
   const params = useParams<{ id: string }>();
+  const requestedChat = useSearchParams().get("chat") ?? "";
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
   if (!id) return <Loading compact label="Loading page" />;
-  return <InboxView key={id} id={id} />;
+  return <InboxView key={id} id={id} requestedChat={requestedChat} />;
 }
 
-function InboxView({ id }: { id: string }) {
+function InboxView({ id, requestedChat }: { id: string; requestedChat: string }) {
   const router = useRouter();
   const [detail, setDetail] = useState<PageDetail | null>(null);
-  const [activeId, setActiveId] = useState("");
+  const [activeId, setActiveId] = useState(requestedChat);
+  const [handledChat, setHandledChat] = useState(requestedChat);
+  if (requestedChat !== handledChat) {
+    setHandledChat(requestedChat);
+    if (requestedChat) setActiveId(requestedChat);
+  }
   const [query, setQuery] = useState("");
   const [shareOpen, setShareOpen] = useState(false);
   const [accessOpen, setAccessOpen] = useState(false);

@@ -126,6 +126,32 @@ export type StaffMember = {
   createdAt: string;
 };
 
+export type NotificationKind =
+  | "visitor_message"
+  | "page_message"
+  | "join_request"
+  | "join_accepted";
+
+export type NotificationItem = {
+  id: string;
+  kind: NotificationKind;
+  title: string;
+  body: string;
+  url: string;
+  count: number;
+  read: boolean;
+  updatedAt: string;
+};
+
+export type NotificationFeed = {
+  items: NotificationItem[];
+  unreadCount: number;
+  emailEnabled: boolean;
+  emailAvailable: boolean;
+  pushKey: string | null;
+  needsSetup: boolean;
+};
+
 export type UserChatSummary = {
   conversationId: string;
   pageName: string;

@@ -1,5 +1,6 @@
 "use client";
 
+import { NotificationBell } from "@/components/notification-bell";
 import { ProfileMenu } from "@/components/profile-menu";
 
 export function TopBar({
@@ -26,6 +27,7 @@ export function TopBar({
       <div className="min-w-0">{leading}</div>
       <div className="flex shrink-0 items-center gap-2">
         {children}
+        <NotificationBell />
         <ProfileMenu />
       </div>
     </header>
