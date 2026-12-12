@@ -10,6 +10,7 @@ import { Alert } from "@/components/loading";
 import { forgotPath, loginPath, safeNext } from "@/lib/auth-redirect";
 import { LIMITS } from "@/lib/constants";
 import { api } from "@/lib/http";
+import { markLoginSetupNeeded } from "@/lib/login-setup";
 import type { SessionInfo } from "@/lib/types";
 
 export function LoginForm() {
@@ -64,6 +65,7 @@ export function LoginForm() {
           ),
         },
       );
+      markLoginSetupNeeded();
       router.replace(safeNext(session.role, requestedNext));
       router.refresh();
     } catch (caught) {

@@ -13,7 +13,6 @@ import {
   JoinPendingNotice,
   ThreadHeader,
 } from "@/components/messenger";
-import { InstallPrompt } from "@/components/install-prompt";
 import { TopBar } from "@/components/top-bar";
 import { useChatThread } from "@/components/use-chat-thread";
 import { NOTIFICATIONS_CHANGED } from "@/components/use-live-thread";
@@ -429,9 +428,6 @@ export function UserInbox() {
                     />
                   ))
                 )}
-              </div>
-              <div className="shrink-0 border-t border-[var(--line)] bg-card px-2.5 py-2 sm:px-3 md:hidden">
-                <InstallPrompt />
               </div>
             </div>
           }

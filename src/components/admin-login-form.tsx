@@ -9,6 +9,7 @@ import { HeroShell } from "@/components/hero-shell";
 import { Alert } from "@/components/loading";
 import { loginPath } from "@/lib/auth-redirect";
 import { api } from "@/lib/http";
+import { markLoginSetupNeeded } from "@/lib/login-setup";
 import type { SessionInfo } from "@/lib/types";
 
 export function AdminLoginForm() {
@@ -48,6 +49,7 @@ export function AdminLoginForm() {
         method: "POST",
         body: JSON.stringify({ email, password }),
       });
+      markLoginSetupNeeded();
       router.replace(
         requestedNext?.startsWith("/pages") ? requestedNext : "/pages",
       );

@@ -17,6 +17,7 @@ import {
   isForbidden,
   isUnauthorized,
 } from "@/lib/http";
+import { markLoginSetupNeeded } from "@/lib/login-setup";
 import {
   cleanReferralCode,
   readClientReferral,
@@ -183,6 +184,7 @@ export function JoinChat() {
         method: "POST",
         body: JSON.stringify({ ref: joinReferral(referral) }),
       });
+      markLoginSetupNeeded();
       router.replace(`/inbox?chat=${result.conversationId}`);
       router.refresh();
     } catch (caught) {

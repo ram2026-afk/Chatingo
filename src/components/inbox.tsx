@@ -15,7 +15,6 @@ import {
   JoinPendingNotice,
   ThreadHeader,
 } from "@/components/messenger";
-import { InstallPrompt } from "@/components/install-prompt";
 import { PageCustomerEmail } from "@/components/page-customer-email";
 import { useOrigin } from "@/components/use-origin";
 import { useChatThread } from "@/components/use-chat-thread";
@@ -784,9 +783,6 @@ function InboxView({ id, requestedChat }: { id: string; requestedChat: string })
                   />
                 ))
               )}
-            </div>
-            <div className="shrink-0 border-t border-[var(--line)] bg-card px-2.5 py-2 sm:px-3 md:hidden">
-              <InstallPrompt />
             </div>
           </div>
         }

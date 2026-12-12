@@ -146,7 +146,7 @@ export function PageCustomerEmail({
             {count === 1 ? "customer" : "customers"})
           </>
         ) : null}
-        .
+        . Each email includes a link to open this page’s chat.
       </p>
       {!info && !error ? (
         <p className="mt-2 text-[11px] text-muted">Loading…</p>
