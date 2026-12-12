@@ -104,22 +104,18 @@ function InboxView({ id, requestedChat }: { id: string; requestedChat: string })
     let cancelled = false;
 
     async function load() {
-      if (document.visibilityState === "hidden") return;
       try {
         const next = await api<PageDetail>(`/api/pages/${id}`);
         if (cancelled) return;
         setDetail(next);
         setFailed(false);
         setActiveId((current) => {
+          if (listOnly.current) return "";
           if (
             current &&
             next.conversations.some((item) => item.id === current)
           ) {
             return current;
-          }
-          if (listOnly.current) return "";
-          if (window.matchMedia("(min-width: 768px)").matches) {
-            return next.conversations[0]?.id ?? "";
           }
           return "";
         });
@@ -143,15 +139,8 @@ function InboxView({ id, requestedChat }: { id: string; requestedChat: string })
     }
 
     void load();
-    const timer = window.setInterval(() => void load(), 30000);
-    function onVisible() {
-      if (document.visibilityState === "visible") void load();
-    }
-    document.addEventListener("visibilitychange", onVisible);
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [id, router]);
 

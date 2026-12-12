@@ -605,13 +605,16 @@ async function visitorImageMap(conversations: ConversationRow[]) {
   const chunkSize = 100;
   for (let index = 0; index < ids.length; index += chunkSize) {
     const chunk = ids.slice(index, index + chunkSize);
-    const { data, error } = await db()
+    for (const id of chunk) images.set(id, null);
+    const withImage = await db()
       .from("profiles")
       .select("id, image_url")
       .in("id", chunk);
-    throwIf(error);
-    for (const id of chunk) images.set(id, null);
-    for (const row of data ?? []) {
+    if (withImage.error && missingImageColumn(withImage.error)) {
+      continue;
+    }
+    throwIf(withImage.error);
+    for (const row of withImage.data ?? []) {
       images.set(row.id as string, (row.image_url as string | null) ?? null);
     }
   }
@@ -668,17 +671,29 @@ async function lastMessages(conversationIds: string[]) {
   }
 
   const chunkSize = 8;
+  let selectColumns =
+    "id, conversation_id, sender, body, image_url, created_at";
   for (let i = 0; i < conversationIds.length; i += chunkSize) {
     const chunk = conversationIds.slice(i, i + chunkSize);
     const rows = await Promise.all(
       chunk.map(async (id) => {
-        const { data, error } = await db()
+        let { data, error } = await db()
           .from("messages")
-          .select("id, conversation_id, sender, body, image_url, created_at")
+          .select(selectColumns)
           .eq("conversation_id", id)
           .order("created_at", { ascending: false })
           .limit(1)
           .maybeSingle();
+        if (error && missingImageColumn(error)) {
+          selectColumns = "id, conversation_id, sender, body, created_at";
+          ({ data, error } = await db()
+            .from("messages")
+            .select(selectColumns)
+            .eq("conversation_id", id)
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle());
+        }
         throwIf(error);
         return data as MessageRow | null;
       }),
@@ -1226,14 +1241,27 @@ export async function listPages(actor: PageActor) {
     ? await pageImageMap()
     : new Map<string, string>();
   const pageIds = pages.map((page) => page.id);
-  const { data: conversationRows, error: conversationError } = await db()
-    .from("conversations")
-    .select("id, page_id, updated_at, status, admin_read_at")
-    .in("page_id", pageIds);
-  throwIf(conversationError);
+  let conversationRows: ConversationRow[] | null = null;
+  {
+    const withStatus = await db()
+      .from("conversations")
+      .select("id, page_id, updated_at, status, admin_read_at")
+      .in("page_id", pageIds);
+    if (withStatus.error && missingStatusColumn(withStatus.error)) {
+      const withoutStatus = await db()
+        .from("conversations")
+        .select("id, page_id, updated_at, admin_read_at")
+        .in("page_id", pageIds);
+      throwIf(withoutStatus.error);
+      conversationRows = (withoutStatus.data ?? []) as ConversationRow[];
+    } else {
+      throwIf(withStatus.error);
+      conversationRows = (withStatus.data ?? []) as ConversationRow[];
+    }
+  }
 
   const byPage = new Map<string, ConversationRow[]>();
-  for (const row of (conversationRows ?? []) as ConversationRow[]) {
+  for (const row of conversationRows ?? []) {
     const list = byPage.get(row.page_id) ?? [];
     list.push(row);
     byPage.set(row.page_id, list);

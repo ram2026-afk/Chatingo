@@ -80,15 +80,8 @@ function useShellPages(): ShellPages {
     }
 
     void load(true);
-    const timer = window.setInterval(() => void load(false), 60000);
-    function onVisible() {
-      if (document.visibilityState === "visible") void load(false);
-    }
-    document.addEventListener("visibilitychange", onVisible);
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [router]);
 

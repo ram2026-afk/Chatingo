@@ -14,8 +14,7 @@ export function mergeLiveThread(current: Thread | null, next: Thread): Thread {
   };
 }
 
-const POLL_MS = 8000;
-
+/** Loads a conversation once when selected. No background polling. */
 export function useLiveThread({
   conversationId,
   onThread,
@@ -37,14 +36,10 @@ export function useLiveThread({
     if (!conversationId) return;
     let cancelled = false;
 
-    async function load(markRead: boolean) {
-      if (document.visibilityState === "hidden") return;
+    async function load() {
       try {
-        const query = markRead
-          ? `?markRead=1&t=${Date.now()}`
-          : `?t=${Date.now()}`;
         const next = await api<Thread>(
-          `/api/conversations/${conversationId}${query}`,
+          `/api/conversations/${conversationId}?markRead=1`,
         );
         if (!cancelled) onThreadRef.current(next);
       } catch (error) {
@@ -52,16 +47,9 @@ export function useLiveThread({
       }
     }
 
-    void load(true);
-    const timer = window.setInterval(() => void load(false), POLL_MS);
-    function onVisible() {
-      if (document.visibilityState === "visible") void load(true);
-    }
-    document.addEventListener("visibilitychange", onVisible);
+    void load();
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [conversationId]);
 }

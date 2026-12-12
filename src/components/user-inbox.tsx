@@ -66,7 +66,6 @@ export function UserInbox() {
     let sessionReady = false;
 
     async function load(includeSession: boolean) {
-      if (document.visibilityState === "hidden") return;
       try {
         const chatsRequest = api<{
           chats: UserChatSummary[];
@@ -93,6 +92,7 @@ export function UserInbox() {
         setReferralCode(data.referralCode ?? "");
         if (session) setCanManagePages(session.canManagePages);
         setSelectedId((current) => {
+          if (listOnly.current) return "";
           const fromUrl = requestedChatRef.current;
           if (
             fromUrl &&
@@ -105,10 +105,6 @@ export function UserInbox() {
             data.chats.some((chat) => chat.conversationId === current)
           ) {
             return current;
-          }
-          if (listOnly.current) return "";
-          if (window.matchMedia("(min-width: 768px)").matches) {
-            return data.chats[0]?.conversationId ?? "";
           }
           return "";
         });
@@ -129,15 +125,8 @@ export function UserInbox() {
       }
     }
     void load(true);
-    const timer = window.setInterval(() => void load(false), 30000);
-    function onVisible() {
-      if (document.visibilityState === "visible") void load(false);
-    }
-    document.addEventListener("visibilitychange", onVisible);
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [router]);
 

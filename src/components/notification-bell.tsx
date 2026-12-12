@@ -7,7 +7,6 @@ import { api, isForbidden, isUnauthorized } from "@/lib/http";
 import { formatChatTime } from "@/lib/time";
 import type { NotificationFeed, NotificationItem } from "@/lib/types";
 
-const POLL_MS = 60000;
 const TITLE_COUNT = /^\(\d+\+?\)\s+/;
 
 type PushState = "unsupported" | "blocked" | "off" | "on";
@@ -97,7 +96,6 @@ export function NotificationBell() {
   useEffect(() => {
     let cancelled = false;
     async function load() {
-      if (document.visibilityState === "hidden") return;
       try {
         const next = await api<NotificationFeed>("/api/notifications");
         if (cancelled) return;
@@ -114,19 +112,12 @@ export function NotificationBell() {
     }
     refresh.current = () => void load();
     void load();
-    const timer = window.setInterval(() => void load(), POLL_MS);
-    function onVisible() {
-      if (document.visibilityState === "visible") void load();
-    }
     function onWorkerMessage(event: MessageEvent) {
       if (event.data?.type === "chatingo:notification") void load();
     }
-    document.addEventListener("visibilitychange", onVisible);
     navigator.serviceWorker?.addEventListener("message", onWorkerMessage);
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisible);
       navigator.serviceWorker?.removeEventListener("message", onWorkerMessage);
     };
   }, []);
@@ -314,7 +305,11 @@ export function NotificationBell() {
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => {
-          setOpen((value) => !value);
+          setOpen((value) => {
+            const next = !value;
+            if (next) refresh.current();
+            return next;
+          });
           setError("");
         }}
       >
