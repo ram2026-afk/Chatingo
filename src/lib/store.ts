@@ -601,12 +601,20 @@ async function visitorImageMap(conversations: ConversationRow[]) {
     ),
   ];
   const images = new Map<string, string | null>();
-  await Promise.all(
-    ids.map(async (id) => {
-      const profile = await getProfile(id);
-      images.set(id, profile ? await resolveProfileImage(profile) : null);
-    }),
-  );
+  if (ids.length === 0) return images;
+  const chunkSize = 100;
+  for (let index = 0; index < ids.length; index += chunkSize) {
+    const chunk = ids.slice(index, index + chunkSize);
+    const { data, error } = await db()
+      .from("profiles")
+      .select("id, image_url")
+      .in("id", chunk);
+    throwIf(error);
+    for (const id of chunk) images.set(id, null);
+    for (const row of data ?? []) {
+      images.set(row.id as string, (row.image_url as string | null) ?? null);
+    }
+  }
   return images;
 }
 
@@ -655,7 +663,7 @@ async function lastMessages(conversationIds: string[]) {
       chunk.map(async (id) => {
         const { data, error } = await db()
           .from("messages")
-          .select("*")
+          .select("id, conversation_id, sender, body, image_url, created_at")
           .eq("conversation_id", id)
           .order("created_at", { ascending: false })
           .limit(1)
@@ -671,8 +679,26 @@ async function lastMessages(conversationIds: string[]) {
   return last;
 }
 
-async function unreadVisitorCount(conversation: ConversationRow) {
+function unreadFromLastMessage(
+  conversation: ConversationRow,
+  lastMessage: MessageRow | null | undefined,
+  sender: "visitor" | "page",
+) {
+  if (!lastMessage || lastMessage.sender !== sender) return 0;
+  const readAt =
+    sender === "visitor" ? conversation.admin_read_at : conversation.user_read_at;
+  if (!readAt) return 1;
+  return lastMessage.created_at > readAt ? 1 : 0;
+}
+
+async function unreadVisitorCount(
+  conversation: ConversationRow,
+  lastMessage?: MessageRow | null,
+) {
   if (await isJoinPending(conversation)) return 1;
+  if (lastMessage !== undefined) {
+    return unreadFromLastMessage(conversation, lastMessage, "visitor");
+  }
   let query = db()
     .from("messages")
     .select("*", { count: "exact", head: true })
@@ -686,7 +712,13 @@ async function unreadVisitorCount(conversation: ConversationRow) {
   return count ?? 0;
 }
 
-async function unreadPageCount(conversation: ConversationRow) {
+async function unreadPageCount(
+  conversation: ConversationRow,
+  lastMessage?: MessageRow | null,
+) {
+  if (lastMessage !== undefined) {
+    return unreadFromLastMessage(conversation, lastMessage, "page");
+  }
   let query = db()
     .from("messages")
     .select("*", { count: "exact", head: true })
@@ -1147,7 +1179,6 @@ export async function createPage(input: {
 
 export async function listPages(actor: PageActor) {
   await connection();
-  await purgeDueMessages();
   let pages: PageRow[] = [];
   if (actor.role === "admin") {
     const { data, error } = await db()
@@ -1172,7 +1203,9 @@ export async function listPages(actor: PageActor) {
     throwIf(error);
     pages = (data ?? []) as PageRow[];
   }
-  const images = await pageImageMap();
+  const images = pages.some((page) => !page.image_url)
+    ? await pageImageMap()
+    : new Map<string, string>();
   return Promise.all(
     pages.map(async (page) => {
       const { data: conversations, error } = await db()
@@ -1182,7 +1215,11 @@ export async function listPages(actor: PageActor) {
       throwIf(error);
       const list = (conversations ?? []) as ConversationRow[];
       const last = await lastMessages(list.map((item) => item.id));
-      const unreadCounts = await Promise.all(list.map(unreadVisitorCount));
+      const unreadCounts = await Promise.all(
+        list.map((conversation) =>
+          unreadVisitorCount(conversation, last.get(conversation.id)),
+        ),
+      );
       const lastActivityAt = list.reduce<string | null>(
         (latest, conversation) =>
           !latest || conversation.updated_at > latest
@@ -1216,7 +1253,6 @@ export async function listPages(actor: PageActor) {
 
 export async function getPageDetail(id: string, actor: PageActor) {
   await connection();
-  await purgeDueMessages();
   const page = await requirePage(id);
   await assertCanManagePage(actor, page.id);
   const { data: conversations, error } = await db()
@@ -1239,7 +1275,7 @@ export async function getPageDetail(id: string, actor: PageActor) {
           ? visitorImages.get(conversation.user_id) ?? null
           : null,
         updatedAt: conversation.updated_at,
-        unreadCount: await unreadVisitorCount(conversation),
+        unreadCount: await unreadVisitorCount(conversation, message),
         joinStatus,
         lastMessage:
           joinStatus === "pending"
@@ -1448,7 +1484,6 @@ export async function joinPageAsUser(
 
 export async function listUserChats(userId: string) {
   await connection();
-  await purgeDueMessages();
   const { data: conversations, error } = await db()
     .from("conversations")
     .select("*")
@@ -1456,19 +1491,25 @@ export async function listUserChats(userId: string) {
     .order("updated_at", { ascending: false });
   throwIf(error);
   const list = (conversations ?? []) as ConversationRow[];
+  if (list.length === 0) return [];
   const last = await lastMessages(list.map((item) => item.id));
-  const images = await pageImageMap();
+  const pageIds = [...new Set(list.map((item) => item.page_id))];
+  const { data: pageRows, error: pagesError } = await db()
+    .from("pages")
+    .select("*")
+    .in("id", pageIds);
+  throwIf(pagesError);
+  const pagesById = new Map(
+    ((pageRows ?? []) as PageRow[]).map((page) => [page.id, page]),
+  );
+  const images = [...pagesById.values()].some((page) => !page.image_url)
+    ? await pageImageMap()
+    : new Map<string, string>();
   const chats = await Promise.all(
     list.map(async (conversation) => {
-      const { data: page, error: pageError } = await db()
-        .from("pages")
-        .select("*")
-        .eq("id", conversation.page_id)
-        .maybeSingle();
-      throwIf(pageError);
-      if (!page) return [];
+      const row = pagesById.get(conversation.page_id);
+      if (!row) return [];
       const message = last.get(conversation.id);
-      const row = page as PageRow;
       const joinStatus = await resolveJoinStatus(conversation);
       return [
         {
@@ -1477,7 +1518,7 @@ export async function listUserChats(userId: string) {
           pageSlug: row.slug,
           pageImageUrl: (await publicPageWithImage(row, images)).imageUrl,
           updatedAt: conversation.updated_at,
-          unreadCount: await unreadPageCount(conversation),
+          unreadCount: await unreadPageCount(conversation, message),
           joinStatus,
           lastMessage:
             joinStatus === "pending"
@@ -1501,27 +1542,40 @@ export async function listUserChats(userId: string) {
 }
 
 async function toThread(conversation: ConversationRow) {
-  await purgeDueMessages();
-  const page = await requirePage(conversation.page_id);
-  const { data, error } = await db()
+  const pagePromise = requirePage(conversation.page_id);
+  const messagesPromise = db()
     .from("messages")
     .select("*")
     .eq("conversation_id", conversation.id)
     .order("created_at", { ascending: true });
-  throwIf(error);
+  const profilePromise = conversation.user_id
+    ? getProfile(conversation.user_id)
+    : Promise.resolve(null);
+  const joinPromise = resolveJoinStatus(conversation);
+
+  const [page, messagesResult, profile, joinStatus] = await Promise.all([
+    pagePromise,
+    messagesPromise,
+    profilePromise,
+    joinPromise,
+  ]);
+  throwIf(messagesResult.error);
+
   const publicInfo = await publicPageWithImage(page);
-  let visitorImageUrl: string | null = null;
-  if (conversation.user_id) {
-    const profile = await getProfile(conversation.user_id);
-    if (profile) visitorImageUrl = await resolveProfileImage(profile);
-  }
+  const visitorImageUrl = profile?.image_url ?? null;
   let referredByName: string | null = null;
-  const referredById = await referredByFor(conversation);
+  const referredById =
+    conversation.referred_by ??
+    (conversationReferralCache.has(conversation.id)
+      ? conversationReferralCache.get(conversation.id) ?? null
+      : null);
   if (referredById) {
     const referrer = await getProfile(referredById);
     referredByName = referrer?.name ?? null;
   }
-  const messages = hydrateReplies(((data ?? []) as MessageRow[]).map(messageDto));
+  const messages = hydrateReplies(
+    ((messagesResult.data ?? []) as MessageRow[]).map(messageDto),
+  );
   return {
     conversation: {
       id: conversation.id,
@@ -1534,7 +1588,7 @@ async function toThread(conversation: ConversationRow) {
       visitorReadAt: conversation.user_read_at,
       welcome: page.welcome,
       referredByName,
-      joinStatus: await resolveJoinStatus(conversation),
+      joinStatus,
     },
     messages,
     retention: retentionNotice(),
@@ -1553,7 +1607,6 @@ async function requireConversation(id: string) {
 }
 
 async function markPageRead(conversation: ConversationRow) {
-  if ((await unreadVisitorCount(conversation)) === 0) return;
   const { data: lastVisitor } = await db()
     .from("messages")
     .select("created_at")
@@ -1562,7 +1615,14 @@ async function markPageRead(conversation: ConversationRow) {
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
-  const readAt = lastVisitor?.created_at ?? new Date().toISOString();
+  if (!lastVisitor?.created_at) return;
+  if (
+    conversation.admin_read_at &&
+    conversation.admin_read_at >= lastVisitor.created_at
+  ) {
+    return;
+  }
+  const readAt = lastVisitor.created_at;
   await db()
     .from("conversations")
     .update({ admin_read_at: readAt })
@@ -1572,7 +1632,6 @@ async function markPageRead(conversation: ConversationRow) {
 }
 
 async function markVisitorRead(conversation: ConversationRow) {
-  if ((await unreadPageCount(conversation)) === 0) return;
   const { data: lastPage } = await db()
     .from("messages")
     .select("created_at")
@@ -1581,7 +1640,14 @@ async function markVisitorRead(conversation: ConversationRow) {
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
-  const readAt = lastPage?.created_at ?? new Date().toISOString();
+  if (!lastPage?.created_at) return;
+  if (
+    conversation.user_read_at &&
+    conversation.user_read_at >= lastPage.created_at
+  ) {
+    return;
+  }
+  const readAt = lastPage.created_at;
   await db()
     .from("conversations")
     .update({ user_read_at: readAt })

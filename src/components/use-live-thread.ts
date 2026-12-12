@@ -14,7 +14,7 @@ export function mergeLiveThread(current: Thread | null, next: Thread): Thread {
   };
 }
 
-const POLL_MS = 3000;
+const POLL_MS = 5000;
 
 export function useLiveThread({
   conversationId,

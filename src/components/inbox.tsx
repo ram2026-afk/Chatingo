@@ -143,7 +143,7 @@ function InboxView({ id, requestedChat }: { id: string; requestedChat: string })
     }
 
     void load();
-    const timer = window.setInterval(() => void load(), 8000);
+    const timer = window.setInterval(() => void load(), 20000);
     function onVisible() {
       if (document.visibilityState === "visible") void load();
     }

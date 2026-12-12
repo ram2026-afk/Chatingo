@@ -7,7 +7,7 @@ import { api, isForbidden, isUnauthorized } from "@/lib/http";
 import { formatChatTime } from "@/lib/time";
 import type { NotificationFeed, NotificationItem } from "@/lib/types";
 
-const POLL_MS = 30000;
+const POLL_MS = 60000;
 const TITLE_COUNT = /^\(\d+\+?\)\s+/;
 
 type PushState = "unsupported" | "blocked" | "off" | "on";
