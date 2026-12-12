@@ -1,5 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
-import { connection } from "next/server";
+import { after, connection } from "next/server";
 import { LIMITS, SESSION_SECONDS, type AccountRole } from "@/lib/constants";
 import { HttpError } from "@/lib/errors";
 import { adminCredentials, supabaseAdmin, supabaseAuthClient } from "@/lib/supabase";
@@ -14,6 +14,7 @@ import {
   ADMIN_RECIPIENT,
   markConversationNotificationsRead,
   notifyAfterResponse,
+  recipientFor,
   pruneNotifications,
 } from "@/lib/notify";
 import {
@@ -705,12 +706,6 @@ async function lastMessages(conversationIds: string[]) {
   return last;
 }
 
-function listUnreadEstimate(conversation: ConversationRow) {
-  if (conversation.status === "pending") return 1;
-  if (!conversation.admin_read_at) return conversation.updated_at ? 1 : 0;
-  return conversation.updated_at > conversation.admin_read_at ? 1 : 0;
-}
-
 function unreadFromLastMessage(
   conversation: ConversationRow,
   lastMessage: MessageRow | null | undefined,
@@ -723,13 +718,25 @@ function unreadFromLastMessage(
   return lastMessage.created_at > readAt ? 1 : 0;
 }
 
+function listUnreadFromLast(
+  conversation: ConversationRow,
+  lastMessage: MessageRow | null | undefined,
+) {
+  if (conversation.status === "pending") return 1;
+  return unreadFromLastMessage(conversation, lastMessage, "visitor");
+}
+
 async function unreadVisitorCount(
   conversation: ConversationRow,
   lastMessage?: MessageRow | null,
 ) {
   if (await isJoinPending(conversation)) return 1;
-  if (lastMessage !== undefined) {
-    return unreadFromLastMessage(conversation, lastMessage, "visitor");
+  // Skip the count query when the latest message is already read / from page.
+  if (
+    lastMessage !== undefined &&
+    unreadFromLastMessage(conversation, lastMessage, "visitor") === 0
+  ) {
+    return 0;
   }
   let query = db()
     .from("messages")
@@ -748,8 +755,11 @@ async function unreadPageCount(
   conversation: ConversationRow,
   lastMessage?: MessageRow | null,
 ) {
-  if (lastMessage !== undefined) {
-    return unreadFromLastMessage(conversation, lastMessage, "page");
+  if (
+    lastMessage !== undefined &&
+    unreadFromLastMessage(conversation, lastMessage, "page") === 0
+  ) {
+    return 0;
   }
   let query = db()
     .from("messages")
@@ -1267,6 +1277,11 @@ export async function listPages(actor: PageActor) {
     byPage.set(row.page_id, list);
   }
 
+  const allConversations = conversationRows ?? [];
+  const lastByConversation = await lastMessages(
+    allConversations.map((row) => row.id),
+  );
+
   return Promise.all(
     pages.map(async (page) => {
       const list = byPage.get(page.id) ?? [];
@@ -1281,7 +1296,12 @@ export async function listPages(actor: PageActor) {
         (conversation) => conversation.status === "pending",
       );
       const unreadCount = list.reduce(
-        (total, conversation) => total + listUnreadEstimate(conversation),
+        (total, conversation) =>
+          total +
+          listUnreadFromLast(
+            conversation,
+            lastByConversation.get(conversation.id),
+          ),
         0,
       );
       return {
@@ -1588,40 +1608,42 @@ export async function listUserChats(userId: string) {
 }
 
 async function toThread(conversation: ConversationRow) {
-  const pagePromise = requirePage(conversation.page_id);
-  const messagesPromise = db()
-    .from("messages")
-    .select("*")
-    .eq("conversation_id", conversation.id)
-    .order("created_at", { ascending: true });
-  const profilePromise = conversation.user_id
-    ? getProfile(conversation.user_id)
-    : Promise.resolve(null);
-  const joinPromise = resolveJoinStatus(conversation);
+  const referredById = conversation.referred_by ?? null;
+  const [page, messagesResult, profile, referrer, joinStatus] =
+    await Promise.all([
+      requirePage(conversation.page_id),
+      db()
+        .from("messages")
+        .select("id, conversation_id, sender, body, image_url, created_at")
+        .eq("conversation_id", conversation.id)
+        .order("created_at", { ascending: false })
+        .limit(LIMITS.threadMessages),
+      conversation.user_id
+        ? getProfile(conversation.user_id)
+        : Promise.resolve(null),
+      referredById ? getProfile(referredById) : Promise.resolve(null),
+      resolveJoinStatus(conversation),
+    ]);
 
-  const [page, messagesResult, profile, joinStatus] = await Promise.all([
-    pagePromise,
-    messagesPromise,
-    profilePromise,
-    joinPromise,
-  ]);
-  throwIf(messagesResult.error);
-
-  const publicInfo = await publicPageWithImage(page);
-  const visitorImageUrl = profile?.image_url ?? null;
-  let referredByName: string | null = null;
-  const referredById =
-    conversation.referred_by ??
-    (conversationReferralCache.has(conversation.id)
-      ? conversationReferralCache.get(conversation.id) ?? null
-      : null);
-  if (referredById) {
-    const referrer = await getProfile(referredById);
-    referredByName = referrer?.name ?? null;
+  // Older DBs may not have messages.image_url yet.
+  let rows = messagesResult.data as MessageRow[] | null;
+  let messagesError = messagesResult.error;
+  if (messagesError && missingImageColumn(messagesError)) {
+    const fallback = await db()
+      .from("messages")
+      .select("id, conversation_id, sender, body, created_at")
+      .eq("conversation_id", conversation.id)
+      .order("created_at", { ascending: false })
+      .limit(LIMITS.threadMessages);
+    throwIf(fallback.error);
+    rows = fallback.data as MessageRow[] | null;
+    messagesError = null;
   }
-  const messages = hydrateReplies(
-    ((messagesResult.data ?? []) as MessageRow[]).map(messageDto),
-  );
+  throwIf(messagesError);
+
+  const publicInfo = publicPage(page, page.image_url ?? null);
+  const chronological = [...(rows ?? [])].reverse();
+  const messages = hydrateReplies(chronological.map(messageDto));
   return {
     conversation: {
       id: conversation.id,
@@ -1629,11 +1651,11 @@ async function toThread(conversation: ConversationRow) {
       pageName: page.name,
       pageSlug: page.slug,
       pageImageUrl: publicInfo.imageUrl,
-      visitorImageUrl,
+      visitorImageUrl: profile?.image_url ?? null,
       pageReadAt: conversation.admin_read_at,
       visitorReadAt: conversation.user_read_at,
       welcome: page.welcome,
-      referredByName,
+      referredByName: referrer?.name ?? null,
       joinStatus,
     },
     messages,
@@ -1652,54 +1674,39 @@ async function requireConversation(id: string) {
   return data as ConversationRow;
 }
 
-async function markPageRead(conversation: ConversationRow) {
-  const { data: lastVisitor } = await db()
-    .from("messages")
-    .select("created_at")
-    .eq("conversation_id", conversation.id)
-    .eq("sender", "visitor")
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (!lastVisitor?.created_at) return;
-  if (
-    conversation.admin_read_at &&
-    conversation.admin_read_at >= lastVisitor.created_at
-  ) {
-    return;
-  }
-  const readAt = lastVisitor.created_at;
+async function markPageRead(
+  conversation: ConversationRow,
+  recipient: string,
+  options?: { notifications?: boolean },
+) {
+  // Use "now" so admin_read_at is never behind conversation.updated_at
+  // (which would keep list badges stuck after opening a chat).
+  const readAt = new Date().toISOString();
   await db()
     .from("conversations")
     .update({ admin_read_at: readAt })
     .eq("id", conversation.id);
   conversation.admin_read_at = readAt;
-  await markConversationNotificationsRead(conversation.id, ["visitor_message"]);
+  if (options?.notifications === false) return;
+  await markConversationNotificationsRead(
+    conversation.id,
+    ["visitor_message", "join_request"],
+    recipient,
+  );
 }
 
-async function markVisitorRead(conversation: ConversationRow) {
-  const { data: lastPage } = await db()
-    .from("messages")
-    .select("created_at")
-    .eq("conversation_id", conversation.id)
-    .eq("sender", "page")
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (!lastPage?.created_at) return;
-  if (
-    conversation.user_read_at &&
-    conversation.user_read_at >= lastPage.created_at
-  ) {
-    return;
-  }
-  const readAt = lastPage.created_at;
+async function markVisitorRead(conversation: ConversationRow, recipient: string) {
+  const readAt = new Date().toISOString();
   await db()
     .from("conversations")
     .update({ user_read_at: readAt })
     .eq("id", conversation.id);
   conversation.user_read_at = readAt;
-  await markConversationNotificationsRead(conversation.id, ["page_message"]);
+  await markConversationNotificationsRead(
+    conversation.id,
+    ["page_message", "join_accepted"],
+    recipient,
+  );
 }
 
 export async function getThreadForAdmin(
@@ -1710,13 +1717,25 @@ export async function getThreadForAdmin(
   await connection();
   const conversation = await requireConversation(conversationId);
   await assertCanManagePage(actor, conversation.page_id);
-  if (
-    options?.markRead &&
-    !(await isJoinPending(conversation))
-  ) {
-    await markPageRead(conversation);
+  const thread = await toThread(conversation);
+  if (options?.markRead) {
+    const recipient = recipientFor(actor);
+    const pending = thread.conversation.joinStatus === "pending";
+    // Persist admin_read_at before responding so page/chat badges refresh correctly.
+    if (!pending) {
+      await markPageRead(conversation, recipient, {
+        notifications: false,
+      }).catch((error) => console.error("mark read failed.", error));
+    }
+    after(() => {
+      void markConversationNotificationsRead(
+        conversation.id,
+        pending ? ["join_request"] : ["visitor_message", "join_request"],
+        recipient,
+      ).catch((error) => console.error("mark notifications failed.", error));
+    });
   }
-  return toThread(conversation);
+  return thread;
 }
 
 export async function getThreadForUser(
@@ -1729,13 +1748,15 @@ export async function getThreadForUser(
   if (conversation.user_id !== userId) {
     throw new HttpError(403, "This conversation is not yours.");
   }
-  if (
-    options?.markRead &&
-    !(await isJoinPending(conversation))
-  ) {
-    await markVisitorRead(conversation);
+  const thread = await toThread(conversation);
+  if (options?.markRead && thread.conversation.joinStatus !== "pending") {
+    after(() => {
+      void markVisitorRead(conversation, userId).catch((error) =>
+        console.error("mark read failed.", error),
+      );
+    });
   }
-  return toThread(conversation);
+  return thread;
 }
 
 export async function acceptCustomer(conversationId: string, actor: PageActor) {
@@ -1754,7 +1775,11 @@ export async function acceptCustomer(conversationId: string, actor: PageActor) {
   if (conversation.user_id) {
     await clearJoinPending(conversation.page_id, conversation.user_id);
   }
-  await markConversationNotificationsRead(conversation.id, ["join_request"]);
+  await markConversationNotificationsRead(
+    conversation.id,
+    ["join_request"],
+    recipientFor(actor),
+  );
   const visitorId = conversation.user_id;
   if (wasPending && visitorId) {
     notifyAfterResponse(async () => {

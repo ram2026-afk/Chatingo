@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Alert } from "@/components/loading";
+import { NOTIFICATIONS_CHANGED } from "@/components/use-live-thread";
 import { api, isForbidden, isUnauthorized } from "@/lib/http";
 import { formatChatTime } from "@/lib/time";
 import type { NotificationFeed, NotificationItem } from "@/lib/types";
@@ -115,10 +116,32 @@ export function NotificationBell() {
     function onWorkerMessage(event: MessageEvent) {
       if (event.data?.type === "chatingo:notification") void load();
     }
+    function onNotificationsChanged(event: Event) {
+      const conversationId = (event as CustomEvent<{ conversationId?: string }>)
+        .detail?.conversationId;
+      if (conversationId) {
+        setFeed((current) => {
+          if (!current) return current;
+          let cleared = 0;
+          const items = current.items.map((item) => {
+            if (item.read || item.conversationId !== conversationId) return item;
+            cleared += 1;
+            return { ...item, read: true };
+          });
+          if (cleared === 0) return current;
+          const unreadCount = Math.max(0, current.unreadCount - cleared);
+          lastUnread.current = unreadCount;
+          return { ...current, items, unreadCount };
+        });
+      }
+      void load();
+    }
     navigator.serviceWorker?.addEventListener("message", onWorkerMessage);
+    window.addEventListener(NOTIFICATIONS_CHANGED, onNotificationsChanged);
     return () => {
       cancelled = true;
       navigator.serviceWorker?.removeEventListener("message", onWorkerMessage);
+      window.removeEventListener(NOTIFICATIONS_CHANGED, onNotificationsChanged);
     };
   }, []);
 

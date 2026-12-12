@@ -19,4 +19,6 @@ export const LIMITS = {
   avatarMaxEdge: 1024,
   avatarTargetBytes: 1024 * 1024,
   avatarBytes: 8 * 1024 * 1024,
+  /** Initial messages loaded when opening a chat (newest first, then reversed). */
+  threadMessages: 150,
 } as const;

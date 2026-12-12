@@ -135,6 +135,7 @@ export type NotificationKind =
 export type NotificationItem = {
   id: string;
   kind: NotificationKind;
+  conversationId: string | null;
   title: string;
   body: string;
   url: string;

@@ -66,25 +66,36 @@ export function ConversationItem({
   onClick: () => void;
 }) {
   const unread = unreadCount > 0;
+  const emphasis = pending || unread;
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`conv-item ${selected ? "conv-item-active" : ""}`}
+      className={`conv-item ${selected ? "conv-item-active" : ""} ${
+        emphasis ? "conv-item-unread" : "conv-item-read"
+      }`}
     >
       <PageAvatar name={name} imageUrl={imageUrl} size="sm" kind={kind} />
       <span className="min-w-0 flex-1">
         <span className="flex items-center justify-between gap-1.5">
-          <span className="truncate text-[13px] font-semibold leading-tight">
+          <span
+            className={`truncate text-[13px] leading-tight ${
+              emphasis ? "font-semibold text-ink" : "font-medium text-muted"
+            }`}
+          >
             {name}
           </span>
-          <span className="shrink-0 text-[10px] text-muted">
+          <span
+            className={`shrink-0 text-[10px] ${
+              emphasis ? "font-semibold text-ink" : "text-muted"
+            }`}
+          >
             {time ? formatChatTime(time) : ""}
           </span>
         </span>
         <span
           className={`mt-0.5 block truncate text-[12px] leading-tight ${
-            pending || unread ? "font-semibold text-ink" : "text-muted"
+            emphasis ? "font-semibold text-ink" : "text-muted"
           }`}
         >
           {preview}

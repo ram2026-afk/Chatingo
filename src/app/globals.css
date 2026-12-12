@@ -718,6 +718,10 @@ a {
     cursor: pointer;
   }
 
+  .conv-item-read {
+    opacity: 0.92;
+  }
+
   .conv-item:hover {
     background: #ececec;
   }

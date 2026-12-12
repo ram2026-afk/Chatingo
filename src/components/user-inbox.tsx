@@ -16,6 +16,7 @@ import {
 import { InstallPrompt } from "@/components/install-prompt";
 import { TopBar } from "@/components/top-bar";
 import { useChatThread } from "@/components/use-chat-thread";
+import { NOTIFICATIONS_CHANGED } from "@/components/use-live-thread";
 import { useOrigin } from "@/components/use-origin";
 import { api, isForbidden, isNotFound, isUnauthorized } from "@/lib/http";
 import { cleanReferralCode, readClientReferral } from "@/lib/referral";
@@ -153,6 +154,65 @@ export function UserInbox() {
       }
     },
   });
+
+  useEffect(() => {
+    function clearUnread(conversationId: string) {
+      if (!conversationId) return;
+      setChats((current) =>
+        current
+          ? current.map((chat) =>
+              chat.conversationId === conversationId &&
+              chat.joinStatus !== "pending"
+                ? { ...chat, unreadCount: 0 }
+                : chat,
+            )
+          : current,
+      );
+    }
+    if (activeId) clearUnread(activeId);
+    function onNotificationsChanged(event: Event) {
+      const conversationId = (event as CustomEvent<{ conversationId?: string }>)
+        .detail?.conversationId;
+      if (conversationId) clearUnread(conversationId);
+    }
+    window.addEventListener(NOTIFICATIONS_CHANGED, onNotificationsChanged);
+    return () => {
+      window.removeEventListener(NOTIFICATIONS_CHANGED, onNotificationsChanged);
+    };
+  }, [activeId]);
+
+  useEffect(() => {
+    if (!thread || thread.conversation.id !== activeId) return;
+    const last = [...thread.messages].reverse().find((item) => !item.pending);
+    if (!last) return;
+    setChats((current) => {
+      if (!current) return current;
+      let changed = false;
+      const next = current.map((chat) => {
+        if (chat.conversationId !== thread.conversation.id) return chat;
+        const body = last.body || (last.imageUrl ? "Photo" : "");
+        if (
+          chat.unreadCount === 0 &&
+          chat.lastMessage?.createdAt === last.createdAt &&
+          chat.lastMessage?.body === body
+        ) {
+          return chat;
+        }
+        changed = true;
+        return {
+          ...chat,
+          unreadCount: 0,
+          updatedAt: last.createdAt,
+          lastMessage: {
+            body,
+            sender: last.sender,
+            createdAt: last.createdAt,
+          },
+        };
+      });
+      return changed ? next : current;
+    });
+  }, [thread, activeId]);
 
   const visibleChats = useMemo(() => {
     const list = chats ?? [];

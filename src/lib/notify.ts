@@ -101,6 +101,7 @@ function itemDto(row: NotificationRow): NotificationItem {
   return {
     id: row.id,
     kind: row.kind,
+    conversationId: row.conversation_id,
     title: row.title,
     body: row.body,
     url: row.url,
@@ -414,14 +415,18 @@ export async function markNotificationsRead(recipient: string, ids: string[] | n
 export async function markConversationNotificationsRead(
   conversationId: string,
   kinds: NotificationKind[],
+  recipient?: string,
 ) {
-  const { error } = await db()
+  let query = db()
     .from("notifications")
     .update({ read_at: new Date().toISOString() })
     .eq("conversation_id", conversationId)
     .in("kind", kinds)
     .is("read_at", null);
-  if (error && !missingTables(error)) console.error(error);
+  if (recipient) query = query.eq("recipient", recipient);
+  const { error } = await query;
+  if (error && missingTables(error)) return;
+  throwIf(error);
 }
 
 export async function setEmailEnabled(recipient: string, enabled: boolean) {

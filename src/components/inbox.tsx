@@ -19,6 +19,7 @@ import { InstallPrompt } from "@/components/install-prompt";
 import { PageCustomerEmail } from "@/components/page-customer-email";
 import { useOrigin } from "@/components/use-origin";
 import { useChatThread } from "@/components/use-chat-thread";
+import { NOTIFICATIONS_CHANGED } from "@/components/use-live-thread";
 import { api, isForbidden, isNotFound, isUnauthorized } from "@/lib/http";
 import type { PageDetail, SessionInfo, Thread } from "@/lib/types";
 import dynamic from "next/dynamic";
@@ -166,6 +167,65 @@ function InboxView({ id, requestedChat }: { id: string; requestedChat: string })
       }
     },
   });
+
+  useEffect(() => {
+    function clearUnread(conversationId: string) {
+      if (!conversationId) return;
+      setDetail((current) => {
+        if (!current) return current;
+        return {
+          ...current,
+          conversations: current.conversations.map((item) =>
+            item.id === conversationId && item.joinStatus !== "pending"
+              ? { ...item, unreadCount: 0 }
+              : item,
+          ),
+        };
+      });
+    }
+    if (activeId) clearUnread(activeId);
+    function onNotificationsChanged(event: Event) {
+      const conversationId = (event as CustomEvent<{ conversationId?: string }>)
+        .detail?.conversationId;
+      if (conversationId) clearUnread(conversationId);
+    }
+    window.addEventListener(NOTIFICATIONS_CHANGED, onNotificationsChanged);
+    return () => {
+      window.removeEventListener(NOTIFICATIONS_CHANGED, onNotificationsChanged);
+    };
+  }, [activeId]);
+
+  useEffect(() => {
+    if (!thread || thread.conversation.id !== activeId) return;
+    const last = [...thread.messages].reverse().find((item) => !item.pending);
+    if (!last) return;
+    setDetail((current) => {
+      if (!current) return current;
+      let changed = false;
+      const conversations = current.conversations.map((item) => {
+        if (item.id !== thread.conversation.id) return item;
+        if (
+          item.unreadCount === 0 &&
+          item.lastMessage?.createdAt === last.createdAt &&
+          item.lastMessage?.body === (last.body || (last.imageUrl ? "Photo" : ""))
+        ) {
+          return item;
+        }
+        changed = true;
+        return {
+          ...item,
+          unreadCount: 0,
+          updatedAt: last.createdAt,
+          lastMessage: {
+            body: last.body || (last.imageUrl ? "Photo" : ""),
+            sender: last.sender,
+            createdAt: last.createdAt,
+          },
+        };
+      });
+      return changed ? { ...current, conversations } : current;
+    });
+  }, [thread, activeId]);
 
   const conversations = useMemo(() => {
     const list = detail?.conversations ?? [];
@@ -594,10 +654,12 @@ function InboxView({ id, requestedChat }: { id: string; requestedChat: string })
                   aria-label="Search chats"
                 />
               </label>
-              <div className="mt-2 grid grid-cols-2 gap-1.5">
+              <div
+                className={`mt-2 grid gap-1 ${isAdmin ? "grid-cols-3" : "grid-cols-2"}`}
+              >
                 <button
                   type="button"
-                  className="btn w-full"
+                  className={`btn btn-sm w-full px-2 ${shareOpen ? "" : "btn-secondary"}`}
                   onClick={() => {
                     setShareOpen((open) => !open);
                     setEmailOpen(false);
@@ -606,11 +668,11 @@ function InboxView({ id, requestedChat }: { id: string; requestedChat: string })
                     setDeleteOpen(false);
                   }}
                 >
-                  {shareOpen ? "Hide share" : "Share page"}
+                  Share
                 </button>
                 <button
                   type="button"
-                  className="btn btn-secondary w-full"
+                  className={`btn btn-sm w-full px-2 ${emailOpen ? "" : "btn-secondary"}`}
                   onClick={() => {
                     setEmailOpen((open) => !open);
                     setShareOpen(false);
@@ -619,24 +681,24 @@ function InboxView({ id, requestedChat }: { id: string; requestedChat: string })
                     setDeleteOpen(false);
                   }}
                 >
-                  {emailOpen ? "Hide email" : "Email customers"}
+                  Email
                 </button>
+                {isAdmin ? (
+                  <button
+                    type="button"
+                    className={`btn btn-sm w-full px-2 ${accessOpen ? "" : "btn-secondary"}`}
+                    onClick={() => {
+                      setAccessOpen((open) => !open);
+                      setShareOpen(false);
+                      setEmailOpen(false);
+                      setSettingsOpen(false);
+                      setDeleteOpen(false);
+                    }}
+                  >
+                    Access
+                  </button>
+                ) : null}
               </div>
-              {isAdmin ? (
-                <button
-                  type="button"
-                  className="btn btn-secondary mt-1.5 w-full"
-                  onClick={() => {
-                    setAccessOpen((open) => !open);
-                    setShareOpen(false);
-                    setEmailOpen(false);
-                    setSettingsOpen(false);
-                    setDeleteOpen(false);
-                  }}
-                >
-                  {accessOpen ? "Hide access" : "Access"}
-                </button>
-              ) : null}
               {shareOpen ? (
                 <div className="mt-2 rounded-xl bg-soft px-2.5 py-2">
                   <p className="break-all text-xs leading-5 text-muted">

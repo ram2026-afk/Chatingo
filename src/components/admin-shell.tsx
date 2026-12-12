@@ -7,6 +7,7 @@ import { Brand, PageAvatar } from "@/components/brand";
 import { NoticeCount } from "@/components/messenger";
 import { PageTabs } from "@/components/page-tabs";
 import { TopBar } from "@/components/top-bar";
+import { NOTIFICATIONS_CHANGED } from "@/components/use-live-thread";
 import { api, isForbidden, isUnauthorized } from "@/lib/http";
 import { formatChatTime } from "@/lib/time";
 import type { PageSummary, SessionInfo } from "@/lib/types";
@@ -80,8 +81,13 @@ function useShellPages(): ShellPages {
     }
 
     void load(true);
+    function onNotificationsChanged() {
+      void load(false);
+    }
+    window.addEventListener(NOTIFICATIONS_CHANGED, onNotificationsChanged);
     return () => {
       cancelled = true;
+      window.removeEventListener(NOTIFICATIONS_CHANGED, onNotificationsChanged);
     };
   }, [router]);
 
@@ -162,10 +168,22 @@ function AdminShellFrame({
                     />
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center justify-between gap-1.5">
-                        <span className="truncate text-[13px] font-semibold leading-tight">
+                        <span
+                          className={`truncate text-[13px] leading-tight ${
+                            page.unreadCount > 0
+                              ? "font-semibold text-ink"
+                              : "font-medium text-muted"
+                          }`}
+                        >
                           {page.name}
                         </span>
-                        <span className="shrink-0 text-[10px] text-muted">
+                        <span
+                          className={`shrink-0 text-[10px] ${
+                            page.unreadCount > 0
+                              ? "font-semibold text-ink"
+                              : "text-muted"
+                          }`}
+                        >
                           {page.lastActivityAt
                             ? formatChatTime(page.lastActivityAt)
                             : ""}
