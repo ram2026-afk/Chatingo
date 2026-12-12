@@ -129,7 +129,7 @@ export function UserInbox() {
       }
     }
     void load(true);
-    const timer = window.setInterval(() => void load(false), 20000);
+    const timer = window.setInterval(() => void load(false), 30000);
     function onVisible() {
       if (document.visibilityState === "visible") void load(false);
     }

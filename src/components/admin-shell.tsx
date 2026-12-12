@@ -80,7 +80,7 @@ function useShellPages(): ShellPages {
     }
 
     void load(true);
-    const timer = window.setInterval(() => void load(false), 20000);
+    const timer = window.setInterval(() => void load(false), 60000);
     function onVisible() {
       if (document.visibilityState === "visible") void load(false);
     }

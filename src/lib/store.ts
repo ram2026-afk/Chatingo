@@ -656,7 +656,18 @@ async function conversationResult(conversation: ConversationRow) {
 async function lastMessages(conversationIds: string[]) {
   if (conversationIds.length === 0) return new Map<string, MessageRow>();
   const last = new Map<string, MessageRow>();
-  const chunkSize = 24;
+
+  const { data: rpcRows, error: rpcError } = await db().rpc("last_messages_for", {
+    ids: conversationIds,
+  });
+  if (!rpcError && Array.isArray(rpcRows)) {
+    for (const message of rpcRows as MessageRow[]) {
+      last.set(message.conversation_id, message);
+    }
+    return last;
+  }
+
+  const chunkSize = 8;
   for (let i = 0; i < conversationIds.length; i += chunkSize) {
     const chunk = conversationIds.slice(i, i + chunkSize);
     const rows = await Promise.all(
@@ -677,6 +688,12 @@ async function lastMessages(conversationIds: string[]) {
     }
   }
   return last;
+}
+
+function listUnreadEstimate(conversation: ConversationRow) {
+  if (conversation.status === "pending") return 1;
+  if (!conversation.admin_read_at) return conversation.updated_at ? 1 : 0;
+  return conversation.updated_at > conversation.admin_read_at ? 1 : 0;
 }
 
 function unreadFromLastMessage(
@@ -1203,23 +1220,28 @@ export async function listPages(actor: PageActor) {
     throwIf(error);
     pages = (data ?? []) as PageRow[];
   }
+  if (pages.length === 0) return [];
+
   const images = pages.some((page) => !page.image_url)
     ? await pageImageMap()
     : new Map<string, string>();
+  const pageIds = pages.map((page) => page.id);
+  const { data: conversationRows, error: conversationError } = await db()
+    .from("conversations")
+    .select("id, page_id, updated_at, status, admin_read_at")
+    .in("page_id", pageIds);
+  throwIf(conversationError);
+
+  const byPage = new Map<string, ConversationRow[]>();
+  for (const row of (conversationRows ?? []) as ConversationRow[]) {
+    const list = byPage.get(row.page_id) ?? [];
+    list.push(row);
+    byPage.set(row.page_id, list);
+  }
+
   return Promise.all(
     pages.map(async (page) => {
-      const { data: conversations, error } = await db()
-        .from("conversations")
-        .select("*")
-        .eq("page_id", page.id);
-      throwIf(error);
-      const list = (conversations ?? []) as ConversationRow[];
-      const last = await lastMessages(list.map((item) => item.id));
-      const unreadCounts = await Promise.all(
-        list.map((conversation) =>
-          unreadVisitorCount(conversation, last.get(conversation.id)),
-        ),
-      );
+      const list = byPage.get(page.id) ?? [];
       const lastActivityAt = list.reduce<string | null>(
         (latest, conversation) =>
           !latest || conversation.updated_at > latest
@@ -1227,25 +1249,21 @@ export async function listPages(actor: PageActor) {
             : latest,
         null,
       );
-      const latestMessage = list
-        .map((conversation) => last.get(conversation.id))
-        .filter((message): message is MessageRow => Boolean(message))
-        .sort((a, b) => a.created_at.localeCompare(b.created_at))
-        .at(-1);
-      const pendingFlags = await Promise.all(list.map(isJoinPending));
-      const hasPending = pendingFlags.some(Boolean);
+      const hasPending = list.some(
+        (conversation) => conversation.status === "pending",
+      );
+      const unreadCount = list.reduce(
+        (total, conversation) => total + listUnreadEstimate(conversation),
+        0,
+      );
       return {
         ...(await publicPageWithImage(page, images)),
         id: page.id,
         createdAt: page.created_at,
         conversationCount: list.length,
         lastActivityAt,
-        lastPreview: hasPending
-          ? "Wants to join"
-          : latestMessage
-            ? messagePreview(latestMessage)
-            : null,
-        unreadCount: unreadCounts.reduce((total, count) => total + count, 0),
+        lastPreview: hasPending ? "Wants to join" : null,
+        unreadCount,
       };
     }),
   );
