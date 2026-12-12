@@ -15,7 +15,7 @@ import type { SessionInfo } from "@/lib/types";
 export function AdminLoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const requestedNext = searchParams.get("next");
+  const requestedNext = searchParams?.get("next") ?? null;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");

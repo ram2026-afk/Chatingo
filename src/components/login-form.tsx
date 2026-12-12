@@ -16,15 +16,15 @@ import type { SessionInfo } from "@/lib/types";
 export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const requestedNext = searchParams.get("next");
+  const requestedNext = searchParams?.get("next") ?? null;
   const requestedMode =
-    searchParams.get("mode") === "signup" ? "signup" : "signin";
+    searchParams?.get("mode") === "signup" ? "signup" : "signin";
   const [mode, setMode] = useState<"signin" | "signup">(requestedMode);
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState(searchParams.get("error") ?? "");
+  const [error, setError] = useState(searchParams?.get("error") ?? "");
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {

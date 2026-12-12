@@ -42,7 +42,7 @@ function parsePageLink(value: string) {
 export function UserInbox() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const requestedChat = searchParams.get("chat") ?? "";
+  const requestedChat = searchParams?.get("chat") ?? "";
   const [chats, setChats] = useState<UserChatSummary[] | null>(null);
   const [selectedId, setSelectedId] = useState("");
   const [query, setQuery] = useState("");

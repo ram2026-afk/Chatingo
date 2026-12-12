@@ -61,7 +61,7 @@ function rememberRecovery(value: Recovery | null) {
 export function ResetPasswordForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const requestedNext = searchParams.get("next");
+  const requestedNext = searchParams?.get("next") ?? null;
   const [recovery, setRecovery] = useState<Recovery | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "missing">(
     "loading",

@@ -10,7 +10,7 @@ import { api } from "@/lib/http";
 
 export function ForgotPasswordForm() {
   const searchParams = useSearchParams();
-  const requestedNext = searchParams.get("next");
+  const requestedNext = searchParams?.get("next") ?? null;
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);

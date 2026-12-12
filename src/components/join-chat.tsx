@@ -68,9 +68,9 @@ function joinReferral(explicit?: string | null) {
 
 export function JoinChat() {
   const params = useParams<{ slug: string }>();
-  const slug = Array.isArray(params.slug) ? params.slug[0] : params.slug;
+  const slug = Array.isArray(params?.slug) ? params.slug[0] : params?.slug ?? "";
   const searchParams = useSearchParams();
-  const referral = searchParams.get("ref") ?? "";
+  const referral = searchParams?.get("ref") ?? "";
   const router = useRouter();
   const [page, setPage] = useState<PublicPage | null>(null);
   const [session, setSession] = useState<SessionInfo | null>(null);

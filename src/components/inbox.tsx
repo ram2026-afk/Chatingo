@@ -30,8 +30,8 @@ const QrCode = dynamic(
 
 export function Inbox() {
   const params = useParams<{ id: string }>();
-  const requestedChat = useSearchParams().get("chat") ?? "";
-  const id = Array.isArray(params.id) ? params.id[0] : params.id;
+  const requestedChat = useSearchParams()?.get("chat") ?? "";
+  const id = Array.isArray(params?.id) ? params.id[0] : params?.id ?? "";
   if (!id) return <Loading compact label="Loading page" />;
   return <InboxView key={id} id={id} requestedChat={requestedChat} />;
 }
